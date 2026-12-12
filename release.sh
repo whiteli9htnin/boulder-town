@@ -9,5 +9,6 @@ VER="$1"; NOTES="${2:-Update}"
 [ -n "$VER" ] || { echo "usage: ./release.sh <version> \"notes\""; exit 1; }
 sed -i "s/const VERSION = '[^']*';/const VERSION = '$VER';/" index.html
 mkdir -p dist && cp index.html dist/boulder-town.html
-git add -A && git commit -qm "v$VER: $NOTES" && git tag "v$VER" && git push -q origin HEAD --tags
+git add -A; git commit -qm "v$VER: $NOTES" || true
+git tag "v$VER"; git push -q origin HEAD --tags
 gh release create "v$VER" dist/boulder-town.html --title "v$VER - $NOTES" --notes "$NOTES"
