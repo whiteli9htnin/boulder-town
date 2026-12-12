@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '2.7';
+const VERSION = '2.8';
 const REPO = 'whiteli9htnin/boulder-town';
 const $ = s => document.querySelector(s);
 
@@ -280,7 +280,7 @@ const P = (k, x, y, z, sx, sy, sz, col, rz) => [k, x, y, z, sx, sy, sz, col, rz 
 function partsFor(o){
   const r = o.r;
   switch (o.t){
-    case 'coin': return [P('cyl',0,13,0,11,2,11,'#f2c46d',Math.PI/2), P('cyl',0,13,0,7,2.4,7,'#ffe0a3',Math.PI/2)];
+    case 'coin': { const cc = COINCOL[gtier('value')]; return [P('cyl',0,13,0,11,2,11,cc[0],Math.PI/2), P('cyl',0,13,0,7,2.4,7,cc[1],Math.PI/2)]; }
     case 'flower': return [P('sph',0,2.2,0,3.2,3.2,3.2,o.col), P('cyl',0,1,0,.6,2,.6,'#3f8a3a')];
     case 'cone': return [P('cone',0,4.5,0,7,9,7,'#ff7a2a'), P('box',0,.5,0,8,1,8,'#ff7a2a'), P('cyl',0,5,0,4.6,1.4,4.6,'#ffffff')];
     case 'person': return [P('box',0,3.5,0,3.4,7,4.6,o.pants), P('box',0,10,0,4,7,6,o.shirt), P('sph',0,15.5,0,4.6,5,4.6,o.skin), P('box',0,10.5,3.8,1.6,6,1.6,o.skin), P('box',0,10.5,-3.8,1.6,6,1.6,o.skin)];
@@ -461,13 +461,13 @@ function updateLive(){
 }
 
 /* the rock: a lumpy, flat-shaded ball */
-const rockShade = [];
+const rockShade = [], rockDir = [], rockN = [];
 function rockGeo(){
   const g = new THREE.IcosahedronGeometry(1, 4), pos = g.attributes.position, col = [];
   const R = rng(99), w = []; for (let i = 0; i < 8; i++) w.push([R()*6 - 3, R()*6 - 3, R()*6 - 3, R()*6.28]);
   for (let i = 0; i < pos.count; i++){
-    _v.fromBufferAttribute(pos, i).normalize();
-    let n = 0; for (const q of w) n += Math.sin(_v.x*q[0] + _v.y*q[1] + _v.z*q[2] + q[3]);
+    _v.fromBufferAttribute(pos, i).normalize(); rockDir.push(_v.x, _v.y, _v.z);
+    let n = 0; for (const q of w) n += Math.sin(_v.x*q[0] + _v.y*q[1] + _v.z*q[2] + q[3]); rockN.push(n);
     const k = 1 + n*.018; _v.multiplyScalar(k); pos.setXYZ(i, _v.x, _v.y, _v.z);
     const sh = .12 + n*.012 + (R() - .5)*.03; rockShade.push(sh); col.push(sh*1.04, sh*.98, sh*.9);
   }
@@ -477,6 +477,26 @@ const rockMesh = new THREE.Mesh(rockGeo(), new THREE.MeshStandardMaterial({verte
 rockMesh.castShadow = true; rockMesh.receiveShadow = true; scene.add(rockMesh);
 
 /* the boulder's look follows your best upgrade tier: plain stone, then crystals that change with each tier */
+// each upgrade's own tier: 0-4 for tiers I-V, 5 once mastered
+const gtier = k => S.up[k] >= TOP ? 5 : tierOf(S.up[k]);
+const GCOL = TIER.map(t => t.col).concat('#ffd77a');
+// Smooth roll: the boulder starts lumpy and gets rounder and shinier each tier
+const SMOOTH = [
+  {lump:.07,  flat:true,  rough:.95, speck:1},
+  {lump:.05,  flat:true,  rough:.9,  speck:.75},
+  {lump:.032, flat:true,  rough:.8,  speck:.5},
+  {lump:.018, flat:false, rough:.6,  speck:.25},
+  {lump:.008, flat:false, rough:.45, speck:.1},
+  {lump:.002, flat:false, rough:.3,  speck:0},
+];
+function shapeRock(){
+  const sm = SMOOTH[gtier('roll')], g = rockMesh.geometry, pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++){ const k = 1 + rockN[i]*sm.lump; pos.setXYZ(i, rockDir[i*3]*k, rockDir[i*3+1]*k, rockDir[i*3+2]*k); }
+  pos.needsUpdate = true;
+  if (sm.flat) g.computeVertexNormals();
+  else { const nr = g.attributes.normal; for (let i = 0; i < nr.count; i++) nr.setXYZ(i, rockDir[i*3], rockDir[i*3+1], rockDir[i*3+2]); nr.needsUpdate = true; }
+  if (rockMesh.material.flatShading !== sm.flat){ rockMesh.material.flatShading = sm.flat; rockMesh.material.needsUpdate = true; }
+}
 const LOOKS = [
   {name:'Stone',          tint:[1.04, .98, .9],  bright:1,   gem:null},
   {name:'Emerald',        tint:[.92, 1.08, .9],  bright:1.05, gem:'#3fd17f', n:16, size:.27},
@@ -491,10 +511,12 @@ let lookNow = -1, gems = null, gemMats = [];
 function applyRockLook(force){
   const t = rockTier(); if (t === lookNow && !force) return false; lookNow = t;
   const L0 = LOOKS[t], col = rockMesh.geometry.attributes.color;
-  for (let i = 0; i < col.count; i++){ const sh = rockShade[i]*L0.bright; col.setXYZ(i, sh*L0.tint[0], sh*L0.tint[1], sh*L0.tint[2]); }
+  const sp = SMOOTH[gtier('roll')].speck;
+  for (let i = 0; i < col.count; i++){ const b0 = .12 + rockN[i]*.012, sh = (b0 + (rockShade[i] - b0)*sp)*L0.bright; col.setXYZ(i, sh*L0.tint[0], sh*L0.tint[1], sh*L0.tint[2]); }
   col.needsUpdate = true;
   rockMesh.material.emissive.set(L0.lava ? '#120300' : '#000000');
-  rockMesh.material.roughness = L0.master ? .35 : t >= 3 ? .7 : .95; rockMesh.material.metalness = L0.master ? .55 : 0;
+  const sm = SMOOTH[gtier('roll')];
+  rockMesh.material.roughness = Math.min(sm.rough, L0.master ? .35 : t >= 3 ? .7 : .95); rockMesh.material.metalness = L0.master ? .55 : 0;
   if (gems){ rockMesh.remove(gems); gemMats.forEach(m => m.dispose()); gems = null; gemMats = []; }
   if (!L0.gem) return true;
   gems = new THREE.Group(); rockMesh.add(gems);
@@ -518,15 +540,105 @@ applyRockLook(true);
 
 /* slingshot */
 const sling = new THREE.Group(); scene.add(sling);
-const wood = stdMat({color:'#7a4c26'});
-function stick(x1, y1, x2, y2, t){ const m = new THREE.Mesh(new THREE.CylinderGeometry(t, t*1.1, 1, 8), wood); const dx = x2 - x1, dy = y2 - y1, l = Math.hypot(dx, dy); m.scale.y = l; m.position.set((x1+x2)/2, (y1+y2)/2, 0); m.rotation.z = -Math.atan2(dx, dy); m.castShadow = true; sling.add(m); }
-stick(-17, 0, -15, 27, 2.6); stick(17, 0, 15, 27, 2.6); stick(-18, 6, -15, 12, 1.4); stick(18, 6, 15, 12, 1.4);
 sling.position.set(0, 0, -22);
-const bandMat = new THREE.LineBasicMaterial({color:'#3a2a22'});
-const bandGeo = new THREE.BufferGeometry(); bandGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Array(9).fill(0), 3));
-const band = new THREE.Line(bandGeo, bandMat); scene.add(band);
+// Slingshot: wood, then wrapped wood, steel, dark metal with crystal tips, black iron with twin glowing bands, then gold
+const SLING = [
+  {fork:'#7a4c26', rough:.9,  metal:0,   band:'#3a2a22', bt:.7,  wrap:null,      tip:null,      s:1},
+  {fork:'#a0683a', rough:.6,  metal:0,   band:'#2f8f5a', bt:.85, wrap:'#5fd39a', tip:null,      s:1.08},
+  {fork:'#c4ccd6', rough:.35, metal:.3,  band:'#2f6fb0', bt:1,   wrap:'#6ab7ff', tip:null,      s:1.16},
+  {fork:'#4a4258', rough:.3,  metal:.3,  band:'#b06bff', bt:1.1, wrap:'#c38bff', tip:'#c38bff', s:1.24, glow:true},
+  {fork:'#2e2624', rough:.4,  metal:.3,  band:'#ff6a2a', bt:1.2, wrap:'#ff7a85', tip:'#ff5a1f', s:1.32, glow:true, twin:true},
+  {fork:'#ffd060', rough:.25, metal:.35, band:'#ffe0a3', bt:1.3, wrap:'#ffffff', tip:'#ffffff', s:1.4,  glow:true, twin:true, gold:true},
+];
+let slingNow = null;
+const unitCyl = new THREE.CylinderGeometry(1, 1, 1, 8);
+const band = new THREE.Group(); scene.add(band);
+const bandMat = new THREE.MeshStandardMaterial({color:'#3a2a22', roughness:.8});
+for (let i = 0; i < 4; i++){ const m = new THREE.Mesh(unitCyl, bandMat); m.castShadow = true; band.add(m); }
+function buildSling(){
+  const T0 = SLING[gtier('power')]; if (slingNow === T0) return; slingNow = T0;
+  sling.children.slice().forEach(m => { sling.remove(m); if (m.geometry !== unitCyl && m.geometry !== gemGeo) m.geometry.dispose(); });
+  const fork = new THREE.MeshStandardMaterial({color:T0.fork, roughness:T0.rough, metalness:T0.metal, flatShading:true});
+  const stick = (x1, y1, x2, y2, t, mat) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(t, t*1.1, 1, 8), mat); const dx = x2 - x1, dy = y2 - y1, l = Math.hypot(dx, dy); m.scale.y = l; m.position.set((x1+x2)/2, (y1+y2)/2, 0); m.rotation.z = -Math.atan2(dx, dy); m.castShadow = true; sling.add(m); };
+  stick(-17, 0, -15, 27, 2.6, fork); stick(17, 0, 15, 27, 2.6, fork); stick(-18, 6, -15, 12, 1.4, fork); stick(18, 6, 15, 12, 1.4, fork);
+  if (T0.wrap){ const w = new THREE.MeshStandardMaterial({color:T0.wrap, roughness:.5, emissive:T0.glow ? T0.wrap : '#000', emissiveIntensity:.25});
+    for (const sx of [-1, 1]) for (let j = 0; j < 3; j++) stick(sx*16.6, 14 + j*2.6, sx*16.4, 15.6 + j*2.6, 3.1, w); }
+  if (T0.tip){ const g = new THREE.MeshStandardMaterial({color:T0.tip, emissive:T0.tip, emissiveIntensity:.6, roughness:.2, flatShading:true});
+    for (const sx of [-1, 1]){ const m = new THREE.Mesh(gemGeo, g); m.position.set(sx*15, 31, 0); m.scale.set(2.4, 4.2, 2.4); sling.add(m); } }
+  if (T0.gold){ const base = new THREE.Mesh(new THREE.CylinderGeometry(19, 21, 3, 16), fork); base.position.y = 1.5; sling.add(base); }
+  sling.scale.setScalar(T0.s);
+  bandMat.color.set(T0.band); bandMat.emissive.set(T0.glow ? T0.band : '#000'); bandMat.emissiveIntensity = T0.glow ? .7 : 0;
+  band.children.forEach((m, i) => m.visible = i < 2 || !!T0.twin);
+}
+function setCyl(m, ax, ay, az, bx, by, bz, t){
+  _v.set(bx - ax, by - ay, bz - az); const l = _v.length() || .001;
+  m.position.set((ax + bx)/2, (ay + by)/2, (az + bz)/2); m.scale.set(t, l, t);
+  m.quaternion.setFromUnitVectors(_s.set(0, 1, 0), _v.multiplyScalar(1/l));
+}
+
+// Bigger start: a launch platform under the rock that grows and changes stone each tier
+const PLAT = [null,
+  {col:'#8d8a84', rim:'#5fd39a', r:34},
+  {col:'#6f7c8c', rim:'#6ab7ff', r:40},
+  {col:'#4a4058', rim:'#c38bff', r:46, glow:true},
+  {col:'#3a2622', rim:'#ff7a2a', r:52, glow:true},
+  {col:'#d9b060', rim:'#ffffff', r:58, glow:true, gold:true},
+];
+const plat = new THREE.Group(); scene.add(plat); plat.position.set(0, 0, 0);
+let platK = 1;
+function buildPlat(){
+  plat.children.slice().forEach(m => { plat.remove(m); m.geometry.dispose(); m.material.dispose(); });
+  const P0 = PLAT[gtier('start')]; if (!P0) return; platK = 1;
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(P0.r, P0.r + 3, 2, 32), new THREE.MeshStandardMaterial({color:P0.col, roughness:P0.gold ? .3 : .85, metalness:P0.gold ? .7 : 0, flatShading:true}));
+  top.position.y = .2; top.receiveShadow = true; plat.add(top);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(P0.r + 1, 1.2, 6, 40), new THREE.MeshStandardMaterial({color:P0.rim, emissive:P0.glow ? P0.rim : '#000', emissiveIntensity:.6, roughness:.4}));
+  rim.rotation.x = Math.PI/2; rim.position.y = 1.3; plat.add(rim);
+}
+
+// Gather: pebbles that circle the boulder, more of them and brighter each tier
+const orbs = [], orbGeo = new THREE.IcosahedronGeometry(1, 0), orbMat = new THREE.MeshStandardMaterial({color:'#fff', roughness:.4, flatShading:true});
+for (let i = 0; i < 14; i++){ const m = new THREE.Mesh(orbGeo, orbMat); m.visible = false; m.castShadow = true; scene.add(m); orbs.push(m); }
+let orbN = 0;
+function buildOrbs(){
+  const t = gtier('gather'); orbN = [0, 4, 6, 8, 11, 14][t];
+  orbMat.color.set(GCOL[t]); orbMat.emissive.set(t >= 3 ? GCOL[t] : '#000'); orbMat.emissiveIntensity = .5;
+  orbs.forEach((m, i) => m.visible = i < orbN);
+}
+
+// Steering: glowing tracks left behind the boulder, longer and brighter each tier
+const TRN = 28, trail = [], trailPts = [];
+for (let i = 0; i < TRN*2; i++){ const m = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({color:'#fff', transparent:true, depthWrite:false})); m.visible = false; scene.add(m); trail.push(m); }
+let trailN = 0, trailT = 0;
+function buildTrail(){ const t = gtier('steer'); trailN = [0, 10, 14, 18, 23, 28][t]; trail.forEach(m => { m.material.color.set(GCOL[t]); m.visible = false; }); trailPts.length = 0; }
+
+// Speed pads change color and get more arrows each tier
+function drawPad(){
+  const t = gtier('boost'), c = PADTEX.image, x = c.getContext('2d'), col = GCOL[t];
+  x.clearRect(0, 0, 64, 64);
+  x.fillStyle = col; x.globalAlpha = .35 + t*.06; x.fillRect(0, 0, 64, 64); x.globalAlpha = 1;
+  x.strokeStyle = t >= 3 ? '#ffffff' : '#ffe0a3'; x.lineWidth = 7 - Math.min(t, 3); x.lineCap = 'round'; x.lineJoin = 'round';
+  const n = [1, 1, 2, 2, 3, 3][t];
+  for (let j = 0; j < n; j++){ const y = 44 - j*12 + (n - 1)*6; x.beginPath(); x.moveTo(14, y); x.lineTo(32, y - 20); x.lineTo(50, y); x.stroke(); }
+  if (t >= 2){ x.fillStyle = '#ffffff'; x.globalAlpha = .5; x.fillRect(2, 0, 3, 64); x.fillRect(59, 0, 3, 64); x.globalAlpha = 1; }
+  PADTEX.needsUpdate = true;
+}
+
+// Coin value: coins change metal each tier
+const COINCOL = [['#f2c46d', '#ffe0a3'], ['#3fbf7a', '#b6f5d2'], ['#3f8fe0', '#bfe0ff'], ['#9b5ce6', '#e6ccff'], ['#e0475a', '#ffc2c8'], ['#ffffff', '#f2c46d']];
+
+const GEAR_MSG = {
+  power: ['', 'Your slingshot got wrapped grips and green bands', 'Your slingshot is now steel', 'Your slingshot grew amethyst tips', 'Your slingshot is black iron with twin bands', 'Your slingshot turned to gold'],
+  roll:  ['', 'Your boulder got smoother', 'Your boulder got smoother still', 'Your boulder is now polished', 'Your boulder is almost glass smooth', 'Your boulder is perfectly round'],
+  start: ['', 'You got a stone launch platform', 'Your launch platform got bigger', 'Your launch platform glows', 'Your launch platform is volcanic', 'Your launch platform turned to gold'],
+  gather:['', 'Pebbles now circle your boulder', 'More pebbles circle your boulder', 'Your pebbles started glowing', 'A ring of fire pebbles circles you', 'A golden ring circles your boulder'],
+  steer: ['', 'Your boulder leaves glowing tracks', 'Your tracks turned blue and longer', 'Your tracks turned purple', 'Your tracks burn red', 'Your tracks turned gold'],
+  boost: ['', 'Speed pads turned green', 'Speed pads got double arrows', 'Speed pads turned purple', 'Speed pads got triple arrows', 'Speed pads turned gold'],
+  value: ['', 'Coins turned to emerald', 'Coins turned to sapphire', 'Coins turned to amethyst', 'Coins turned to ruby', 'Coins turned to platinum'],
+};
+function applyGear(){ shapeRock(); applyRockLook(true); buildSling(); buildPlat(); buildOrbs(); buildTrail(); drawPad(); }
 const dots = []; const dotMat = new THREE.MeshBasicMaterial({color:'#ffe0a3', transparent:true});
 for (let i = 0; i < 14; i++){ const m = new THREE.Mesh(new THREE.SphereGeometry(1.6, 8, 6), dotMat.clone()); m.visible = false; scene.add(m); dots.push(m); }
+applyGear();
 
 /* debris */
 const DEB = 700;
@@ -815,8 +927,11 @@ function render(dt){
 
   // slingshot bands and aim dots
   if (phase === 'aim'){
-    const p = bandGeo.attributes.position, back = Math.min(r*.9, 8);
-    p.setXYZ(0, -15, 27, -22); p.setXYZ(1, rx, r, rz + back); p.setXYZ(2, 15, 27, -22); p.needsUpdate = true;
+    // the slingshot and platform grow with a big starting rock so it still sits between the prongs
+    const gk = Math.max(1, r/12), sc = slingNow.s*gk, sz = -(r + 12*gk), back = Math.min(r*.9, 8*gk), bt = slingNow.bt*sc, B = band.children;
+    sling.scale.setScalar(sc); sling.position.z = sz; plat.scale.set(platK*gk, 1, platK*gk);
+    setCyl(B[0], -15*sc, 27*sc, sz, rx, r, rz + back, bt); setCyl(B[1], 15*sc, 27*sc, sz, rx, r, rz + back, bt);
+    if (slingNow.twin){ setCyl(B[2], -15*sc, 23*sc, sz, rx, r*.8, rz + back, bt*.8); setCyl(B[3], 15*sc, 23*sc, sz, rx, r*.8, rz + back, bt*.8); }
     const m = aim ? Math.hypot(aim.px, aim.py) : 0;
     dots.forEach((d, i) => {
       d.visible = m > 6;
@@ -826,12 +941,24 @@ function render(dt){
     });
   }
 
+  // gather pebbles circle the boulder
+  if (orbN){ const tm = performance.now()*.001, os = Math.max(1.4, r*.13);
+    for (let i = 0; i < orbN; i++){ const a = tm*(1.6 + (i%3)*.25) + i*6.283/orbN, R0 = r*(1.35 + .12*Math.sin(tm*2 + i));
+      orbs[i].position.set(rx + Math.cos(a)*R0, r*(.55 + .35*Math.sin(tm*1.7 + i*1.3)) + gh, rz + Math.sin(a)*R0); orbs[i].scale.setScalar(os); orbs[i].rotation.set(tm*2 + i, tm*3, 0); } }
+  // steering tracks: glowing dots left on the ground behind the boulder
+  if (trailN){
+    if (phase === 'roll'){ const q = trailPts[0]; if (!q || Math.hypot(rx - q[0], rz - q[1]) > Math.max(5, r*.45)){ trailPts.unshift([rx, rz, r]); if (trailPts.length > trailN) trailPts.length = trailN; } }
+    else trailPts.length = 0;
+    for (let i = 0; i < TRN; i++){ const p = trailPts[i], on = !!p && i < trailN;
+      for (let sd = 0; sd < 2; sd++){ const m = trail[i*2 + sd]; m.visible = on; if (!on) continue;
+        const ox = (sd ? 1 : -1)*p[2]*.55, k = 1 - i/trailN; m.position.set(p[0] + ox, H(p[0] + ox, p[1]) + 1, p[1]); m.scale.setScalar(Math.max(1.5, p[2]*.09)*(.5 + .5*k)); m.material.opacity = .85*k; } } }
+
   // chase camera: behind the rock, looking where it is heading
   const spd = Math.hypot(rock.vx, rock.vy);
   heading = -Math.PI/2;   // camera always faces straight ahead
   const hx = Math.cos(heading), hz = Math.sin(heading);
   const tall = camera.aspect < 1 ? 1.6 : 1, dist = (36 + r*3.3)*(tall > 1 ? 1.1 : 1), h = (17 + r*2)*tall;
-  if (phase === 'aim'){ _want.set(rx*.3, 40 + r, 95 + r*2); _look.set(rx*.2, 4, -110); }
+  if (phase === 'aim'){ _want.set(rx*.3, 40 + r*1.7, 95 + r*2.3); _want.y += Math.max(0, H(_want.x, _want.z)); _look.set(rx*.2, 4 + r*.2, -110 - r); }
   else { const cx = rx - hx*dist, cz = rz - hz*dist; _want.set(cx, h + Math.max(gh, H(cx, cz), H((cx + rx)/2, (cz + rz)/2) + 4), cz); _look.set(rx + rock.vx*.15, r*.7 + gh, rz + hz*(40 + r*2.5)); }
   const f = 1 - Math.exp(-dt*(phase === 'aim' ? 6 : 4));
   camPos.lerp(_want, f); camLook.lerp(_look, 1 - Math.exp(-dt*6));
@@ -907,7 +1034,8 @@ function renderShop(){
       const nt = S.up[u.k]/MAXLV; toast(nt >= TIERS ? u.name + ' mastered' : u.name + ' reached Tier ' + TIER[nt].name);
       tone(500, 1000, .2, .15, 'triangle'); setTimeout(() => tone(750, 1500, .25, .13, 'triangle'), 110); setTimeout(() => tone(1000, 2000, .3, .11, 'triangle'), 220);
       const r = $('#ups').querySelector(`[data-k="${u.k}"]`).closest('.row'); r.classList.add('up');
-      if (applyRockLook()) setTimeout(() => toast(lookNow === 5 ? 'Your boulder turned to gold' : lookNow === 4 ? 'Your boulder turned molten' : `Your boulder grew ${LOOKS[lookNow].name.toLowerCase()} crystals`), 1300);
+      const gm = GEAR_MSG[u.k][gtier(u.k)]; const lookChanged = applyRockLook(); applyGear(); if (gm) setTimeout(() => toast(gm), 1300);
+      if (lookChanged) setTimeout(() => toast(lookNow === 5 ? 'Your boulder turned to gold' : lookNow === 4 ? 'Your boulder turned molten' : `Your boulder grew ${LOOKS[lookNow].name.toLowerCase()} crystals`), 2700);
     } else tone(500, 1000, .15, .12);
     if (u.k === 'start' && phase === 'aim'){ rock.r = 10 + 2*L('start'); rock.area = Math.PI*rock.r*rock.r; }
   });
@@ -926,7 +1054,7 @@ $('#setClose').onclick = () => { hideSheets(); if (phase === 'over') newRun(); }
 $('#sndSw').onclick = () => { S.sound = !S.sound; save(); renderSettings(); };
 $('#shkSw').onclick = () => { S.shake = !S.shake; save(); renderSettings(); };
 $('#shdSw').onclick = () => { S.shadows = !S.shadows; save(); applyShadows(); renderSettings(); };
-$('#reset').onclick = () => { if (confirm('Clear all coins, upgrades and records? This cannot be undone.')){ const k = S.sound; S = JSON.parse(JSON.stringify(DEF)); S.sound = k; save(); applyRockLook(); renderSettings(); newRun(); toast('Progress cleared'); } };
+$('#reset').onclick = () => { if (confirm('Clear all coins, upgrades and records? This cannot be undone.')){ const k = S.sound; S = JSON.parse(JSON.stringify(DEF)); S.sound = k; save(); applyRockLook(); applyGear(); renderSettings(); newRun(); toast('Progress cleared'); } };
 let tt; function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2000); }
 
 /* ---------- self-update from GitHub releases ---------- */
