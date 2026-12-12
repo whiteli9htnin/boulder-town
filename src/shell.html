@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#06070a">
+<title>Boulder Town</title>
+<style>
+:root{
+  --bg:#06070a;--text:#f2f4f7;--mute:#8d939d;--acc:#f2c46d;--acc2:#ffe0a3;--ok:#4cd98a;--bad:#ff6b6b;
+  --line:rgba(255,255,255,.09);--r:22px;--ease:cubic-bezier(.2,.8,.2,1);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg)}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
+body{color:var(--text);font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.glass{background:linear-gradient(180deg,rgba(18,20,26,.55),rgba(18,20,26,.35));-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);border:1px solid rgba(255,255,255,.11);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),inset 0 -1px 1px rgba(255,255,255,.04),0 12px 32px rgba(0,0,0,.3)}
+.top{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));max-width:640px;margin:0 auto;border-radius:24px;padding:10px 10px 10px 16px;display:flex;align-items:center;gap:10px;z-index:5}
+.top .grow{flex:1;min-width:0}
+.top b{font-size:17px;font-weight:650;display:block}
+.top .st{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.coins{display:flex;align-items:center;gap:6px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--acc2);padding:6px 12px;border-radius:999px;background:rgba(242,196,109,.12);border:1px solid rgba(242,196,109,.3)}
+.ib{width:40px;height:40px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--text);display:grid;place-items:center;cursor:pointer;transition:transform .14s var(--ease)}
+.ib:active,button:active{transform:scale(.96)}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.chips{position:fixed;left:0;right:0;top:calc(72px + env(safe-area-inset-top));display:flex;justify-content:center;gap:6px;z-index:4;pointer-events:none;transition:opacity .3s var(--ease)}
+.chip{padding:5px 11px;border-radius:999px;font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--text)}
+.chip span{color:var(--mute);margin-right:4px}
+.hint{position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:10px 18px;border-radius:999px;font-size:13px;z-index:4;white-space:nowrap;pointer-events:none;transition:opacity .3s var(--ease)}
+.sheet{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(6,7,10,.35);opacity:0;pointer-events:none;transition:opacity .3s var(--ease)}
+.sheet.show{opacity:1;pointer-events:auto}
+.card{width:min(420px,100%);max-height:calc(100% - 20px);overflow:auto;border-radius:28px;padding:20px;transform:translateY(10px);transition:transform .34s var(--ease)}
+.sheet.show .card{transform:none}
+h1{font-size:28px;font-weight:650;letter-spacing:-.02em;margin:0 0 4px}
+h2{font-size:14px;font-weight:600;color:var(--mute);margin:18px 0 8px}
+.mute{color:var(--mute);font-size:13px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0}
+.stat{background:rgba(255,255,255,.045);border-radius:18px;padding:12px 14px}
+.stat b{display:block;font-size:22px;font-weight:650;font-variant-numeric:tabular-nums}
+.stat i{font-style:normal;color:var(--mute);font-size:12px}
+.stat.new b{color:var(--acc)}
+.btns{display:flex;gap:10px;margin-top:6px}
+button{font:inherit;cursor:pointer;border-radius:16px;padding:13px 16px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--text);font-weight:600;transition:transform .14s var(--ease),opacity .2s}
+button.primary{background:var(--acc);color:#2b1d02;border-color:transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 8px 22px rgba(242,196,109,.25)}
+button:disabled{opacity:.4;cursor:default}
+.btns button{flex:1}
+.row{display:flex;align-items:center;gap:12px;background:rgba(255,255,255,.04);border-radius:16px;padding:12px 12px 12px 14px;margin-bottom:6px}
+.row .grow{flex:1;min-width:0}
+.row b{font-weight:500}
+.lv{display:flex;gap:3px;margin-top:6px}
+.lv i{width:10px;height:4px;border-radius:2px;background:rgba(255,255,255,.12)}
+.lv i.on{background:var(--acc)}
+.row button{padding:9px 12px;min-width:84px;font-variant-numeric:tabular-nums}
+.head{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.head h1{flex:1;font-size:22px;margin:0}
+.sw{width:54px;height:32px;border-radius:999px;background:rgba(255,255,255,.14);position:relative;cursor:pointer;transition:background .3s var(--ease);flex:none;border:none;padding:0}
+.sw:after{content:"";position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .34s var(--ease)}
+.sw.on{background:var(--acc);box-shadow:0 0 16px rgba(242,196,109,.4)}
+.sw.on:after{transform:translateX(22px)}
+.upd{background:rgba(242,196,109,.12);border:1px solid rgba(242,196,109,.45);border-radius:18px;padding:12px 14px;display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.upd .grow{flex:1}
+.upd b{color:var(--acc2)}
+.toast{position:fixed;left:50%;top:calc(120px + env(safe-area-inset-top));transform:translate(-50%,14px);padding:10px 18px;border-radius:999px;font-weight:600;opacity:0;transition:opacity .35s var(--ease),transform .35s var(--ease);z-index:20;pointer-events:none}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+.pop{position:fixed;left:0;top:0;font-weight:700;font-size:15px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6);pointer-events:none;z-index:3;white-space:nowrap;will-change:transform,opacity}
+.pop.big{color:var(--acc);font-size:22px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="top glass">
+  <div class="grow"><b>Boulder Town</b><div class="st" id="status">Pull back the slingshot</div></div>
+  <div class="coins"><svg class="i" viewBox="0 0 24 24" style="width:18px;height:18px"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4"/></svg><span id="coins">0</span></div>
+  <button class="ib" id="shopBtn" aria-label="Upgrades"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+  <button class="ib" id="setBtn" aria-label="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</div>
+
+<div class="chips" id="chips" style="opacity:0">
+  <div class="chip glass"><span>Size</span><b id="cSize">0</b></div>
+  <div class="chip glass"><span>Distance</span><b id="cDist">0</b></div>
+  <div class="chip glass"><span>Earned</span><b id="cEarn">0</b></div>
+</div>
+<div class="hint glass" id="hint">Drag back from the rock, then let go</div>
+
+<div class="sheet" id="endSheet"><div class="card glass">
+  <div class="upd" id="updEnd" hidden><div class="grow"><b>Update available</b><div class="mute updTxt"></div></div><button class="primary updGo">Update</button></div>
+  <h1 id="endTitle">Rolled to a stop</h1>
+  <div class="mute" id="endSub">Here's what you flattened.</div>
+  <div class="stats">
+    <div class="stat" id="sSize"><b></b><i>Final size</i></div>
+    <div class="stat" id="sDist"><b></b><i>Distance</i></div>
+    <div class="stat"><b id="sItems"></b><i>Things smashed</i></div>
+    <div class="stat"><b id="sCoins"></b><i>Coins earned</i></div>
+  </div>
+  <div class="btns"><button id="endShop">Upgrades</button><button class="primary" id="again">Roll again</button></div>
+</div></div>
+
+<div class="sheet" id="shopSheet"><div class="card glass">
+  <div class="head"><h1>Upgrades</h1><div class="coins"><span id="shopCoins">0</span></div><button class="ib" id="shopClose" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="mute" style="margin-bottom:12px">Spend coins from your runs to roll farther and grow bigger.</div>
+  <div id="ups"></div>
+</div></div>
+
+<div class="sheet" id="setSheet"><div class="card glass">
+  <div class="head"><h1>Settings</h1><button class="ib" id="setClose" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="upd" id="updSet" hidden><div class="grow"><b>Update available</b><div class="mute updTxt"></div></div><button class="primary updGo">Update</button></div>
+  <div class="row"><div class="grow"><b>Sound</b></div><button class="sw" id="sndSw" aria-label="Sound"></button></div>
+  <div class="row"><div class="grow"><b>Shake on big hits</b></div><button class="sw" id="shkSw" aria-label="Shake"></button></div>
+  <div class="row"><div class="grow"><b>Shadows</b><div class="mute">Turn off if the game feels slow.</div></div><button class="sw" id="shdSw" aria-label="Shadows"></button></div>
+  <h2>Records</h2>
+  <div class="row"><div class="grow mute" id="records"></div></div>
+  <h2>App</h2>
+  <div class="row"><div class="grow"><b id="verNow"></b><div class="mute" id="verMsg">Updates come from GitHub automatically.</div></div><button id="verCheck">Check now</button></div>
+  <div class="row"><div class="grow"><b>Start over</b><div class="mute">Clears coins, upgrades and records.</div></div><button id="reset">Reset</button></div>
+</div></div>
+
+<div class="toast glass" id="toast"></div>
+
+<script>/*THREE*/</script>
+<script>
+/*GAME*/
+</script>
+</body>
+</html>
