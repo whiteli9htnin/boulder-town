@@ -151,6 +151,7 @@ button:disabled{opacity:.4;cursor:default}
   <div class="row"><div class="grow mute" id="records"></div></div>
   <h2>App</h2>
   <div class="row"><div class="grow"><b id="verNow"></b><div class="mute" id="verMsg">Updates come from GitHub automatically.</div></div><button id="verCheck">Check now</button></div>
+  <div class="row" id="updWeb" hidden><div class="grow"><b>Update by hand</b><div class="mute">Opens the download page. Tap BoulderTown.apk, then open it to install.</div></div><button id="updWebBtn">Download in browser</button></div>
   <div class="row"><div class="grow"><b>Start over</b><div class="mute">Clears coins, upgrades and records.</div></div><button id="reset">Reset</button></div>
 </div></div>
 
@@ -165,7 +166,7 @@ button:disabled{opacity:.4;cursor:default}
 </script>
 <script>
 'use strict';
-const VERSION = '2.8';
+const VERSION = '2.9';
 const REPO = 'whiteli9htnin/boulder-town';
 const $ = s => document.querySelector(s);
 
@@ -230,7 +231,10 @@ const ZONES = [
   {name:'The City', from:10000, ground:'#6c7075', ground2:'#61656a'},
 ];
 const zoneAt = d => { let z = 0; for (let i = 0; i < ZONES.length; i++) if (d >= ZONES[i].from) z = i; return z; };
-const CH = 600, WX = 1200, BACK = 160;
+const CH = 600, BACK = 160;
+// the course gets wider each level, up to twice as wide by level 11
+let WX = 1200;
+const widthFor = lv => 1200 + Math.min(10, lv - 1)*120;
 
 const SHIRTS = ['#e05a5a','#4f8fe0','#f2c46d','#5ec27a','#b07ae0','#ff9f5a','#e8e8e8','#3a3f4a'];
 const PANTS = ['#2e3a55','#3a3a3a','#5a4a3a','#2a4a6a'];
@@ -327,7 +331,7 @@ function gen(ci){
       let x = -WX + 40;
       while (x < WX - 40){
         const t = pick(R, big), r = T[t].r;
-        const w = r*2 + 30 + R()*50;
+        const w = r*2 + 30 + R()*50 + (WX - 1200)*.06;   // wider courses spread the buildings out
         const cx = x + w/2, cy = ry0 + side*(70 + r);
         if (R() < .62) add(c, t, cx, cy, {roof:pick(R, ROOFS), wall:pick(R, WALLS), fac:pick(R, BLDG), aw:pick(R, AWN), a:0, side});
         if (t === 'house'){
@@ -521,7 +525,7 @@ const roadMat = new THREE.MeshStandardMaterial({map:ROADTEX, roughness:1});
 const padMat = new THREE.MeshBasicMaterial({map:PADTEX, transparent:true, depthWrite:false});
 const waterGeo = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI/2);
 const waterMat = new THREE.MeshStandardMaterial({color:'#3f8fd0', roughness:.15, metalness:.1, transparent:true, opacity:.88});
-const groundGeo = new THREE.PlaneGeometry(2*WX, CH, 60, 16).rotateX(-Math.PI/2);
+let groundGeo = new THREE.PlaneGeometry(2*WX, CH, 60, 16).rotateX(-Math.PI/2);
 const SAND = new THREE.Color('#d9c48e');
 // lay a flat geometry (positions relative to x0,z0) over the terrain
 function drape(g, x0, z0, off){ const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, H(x0 + p.getX(i), z0 + p.getZ(i)) + off); p.needsUpdate = true; g.computeVertexNormals(); return g; }
@@ -536,14 +540,14 @@ function groundMesh(c){
 const outerMat = new THREE.MeshStandardMaterial({color:'#3f6a30', roughness:1});
 // grass beyond both sides of the course (the course itself has hills, so this must not reach inside it)
 const outer = new THREE.Group(); scene.add(outer);
-for (const sx of [-1, 1]){ const m = new THREE.Mesh(new THREE.PlaneGeometry(10000, 20000).rotateX(-Math.PI/2), outerMat); m.position.set(sx*(WX + 5000 - 2), -.5, 0); m.receiveShadow = true; outer.add(m); }
+for (const sx of [-1, 1]){ const m = new THREE.Mesh(new THREE.PlaneGeometry(10000, 20000).rotateX(-Math.PI/2), outerMat); m.position.set(sx*(WX + 5000 - 2), -.5, 0); m.receiveShadow = true; m.userData.sx = sx; outer.add(m); }
 const startGround = new THREE.Mesh(new THREE.PlaneGeometry(2*WX, BACK + 300).rotateX(-Math.PI/2), new THREE.MeshStandardMaterial({color:'#56903a', roughness:1}));
 startGround.position.set(0, 0, (BACK + 300)/2); startGround.receiveShadow = true; scene.add(startGround);
 // start line
 const startLine = new THREE.Mesh(new THREE.PlaneGeometry(240, 4).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:'#ffffff', transparent:true, opacity:.6}));
 startLine.position.set(0, .3, -60); scene.add(startLine);
 // hedge and hills behind the start so the back edge looks closed
-const backHills = [];
+let backHills = [];
 for (let x = -WX; x <= WX; x += 90) backHills.push({x, y:BACK + 50, h:50 + Math.random()*60});
 
 const GATES = {x2:{col:'#f2c46d', txt:'×2 COINS'}, x3:{col:'#ff9f5a', txt:'×3 COINS'}, grow:{col:'#4fa3e0', txt:'+50% SIZE'}, speed:{col:'#5ec27a', txt:'SPEED UP'}};
@@ -608,8 +612,19 @@ const finish = new THREE.Group(); scene.add(finish);
   const bt = new THREE.CanvasTexture(b); bt.encoding = THREE.sRGBEncoding;
   const banner = new THREE.Mesh(new THREE.PlaneGeometry(2*WX - 80, 110), new THREE.MeshBasicMaterial({map:bt, side:THREE.DoubleSide})); banner.position.y = 300; finish.add(banner);
   const pm = stdMat({color:'#f2f4f7'});
-  for (const sx of [-1, 1]){ const p = new THREE.Mesh(new THREE.CylinderGeometry(9, 11, 360, 10), pm); p.position.set(sx*(WX - 40), 180, 0); p.castShadow = true; finish.add(p); }
+  finish.userData.banner = banner; finish.userData.poles = [];
+  for (const sx of [-1, 1]){ const p = new THREE.Mesh(new THREE.CylinderGeometry(9, 11, 360, 10), pm); p.position.set(sx*(WX - 40), 180, 0); p.castShadow = true; p.userData.sx = sx; finish.add(p); finish.userData.poles.push(p); }
 })();
+function setWidth(w){
+  if (w === WX) return; const k = w/1200; WX = w;
+  groundGeo.dispose(); groundGeo = new THREE.PlaneGeometry(2*WX, CH, Math.round(60*k), 16).rotateX(-Math.PI/2);
+  ROADTEX.repeat.set(2*WX/100, 1);
+  outer.children.forEach(m => m.position.x = m.userData.sx*(WX + 5000 - 2));
+  startGround.scale.x = k;
+  backHills = []; for (let x = -WX; x <= WX; x += 90) backHills.push({x, y:BACK + 50, h:50 + Math.random()*60});
+  const st = finish.userData.strip; st.geometry.dispose(); st.geometry = new THREE.PlaneGeometry(2*WX, 40, Math.round(60*k), 1).rotateX(-Math.PI/2); st.material.map.repeat.set(5*k, 1);
+  finish.userData.banner.scale.x = k; finish.userData.poles.forEach(p => p.position.x = p.userData.sx*(WX - 40));
+}
 let backSlots = [];
 function spawnBack(){
   backSlots.forEach(s => s >= 0 && freeSlot('cone', s));
@@ -620,7 +635,8 @@ let liveLo = 0, liveHi = -1;
 function updateLive(){
   const rc = Math.max(0, Math.floor(-rock.y/CH));
   const ahead = Math.ceil(scene.fog.far/CH) + 1;
-  const lo = Math.max(0, rc - 1), hi = rc + ahead;
+  const r = rock.r, behind = 1 + Math.ceil((36 + r*3.3 + r*r*.012)*1.6/CH);   // keep the ground the camera can see behind the rock
+  const lo = Math.max(0, liveLo, rc - behind), hi = rc + ahead;
   for (let i = liveLo; i <= liveHi; i++) if (i < lo || i > hi){ if (chunks[i]) killChunk(chunks[i]); if (i < lo) chunks[i] = null; }   // the rock never goes back, so drop what is behind
   for (let i = lo; i <= hi; i++) liveChunk(chunkAt(i));
   liveLo = lo; liveHi = hi;
@@ -831,6 +847,7 @@ const camPos = new THREE.Vector3(0, 40, 120), camLook = new THREE.Vector3(0, 10,
 
 function newRun(){
   for (const c of chunks) killChunk(c);
+  setWidth(widthFor(S.level));
   runSeed = (Math.random()*1e9)|0; chunks = []; pondCache.clear(); { const R = rng(runSeed); hs = [R()*6.28, R()*6.28, R()*6.28]; } liveLo = 0; liveHi = -1;
   rock.x = 0; rock.y = 0; rock.vx = rock.vy = 0; finish.position.set(0, 0, -levelLen(S.level)*10); drape(finish.userData.strip.geometry, 0, -levelLen(S.level)*10, 1.5);
   rock.r = 10 + 2*L('start'); rock.area = Math.PI*rock.r*rock.r;
@@ -973,7 +990,7 @@ function step(dt){
           if (o.dead) continue;
           const dx = rock.x - o.x, dy = rock.y - o.y, d = Math.hypot(dx, dy);
           if (o.t === 'coin'){
-            if (d < rock.r + 10){ o.dead = true; despawnObj(o); const got = Math.round(2*mult*coinMul()); runCoins += got; popup('+' + got, o.x, 18 + rock.r, o.y, false); tone(1200 + Math.random()*300, 1800, .12, .08, 'sine'); burst(o.x, o.y, 14, 4, ['#f2c46d','#ffe0a3'], 50, 2); }
+            if (d < rock.r + 10){ o.dead = true; despawnObj(o); const got = Math.round(2*mult*coinMul()); runCoins += got; popSum += got; tone(1200 + Math.random()*300, 1800, .12, .08, 'sine'); burst(o.x, o.y, 14, 4, ['#f2c46d','#ffe0a3'], 50, 2); }
             continue;
           }
           if (o.t === 'gate'){
@@ -1034,14 +1051,18 @@ function step(dt){
   debMesh.instanceMatrix.needsUpdate = true;
   shake = Math.max(0, shake - dt*25);
   PADTEX.offset.y -= dt*1.2;
+  if (phase === 'roll') flushPops(dt); else popSum = 0;
 }
 function gain(v, x, y, r){
   const before = comboMul(); combo++; comboT = 1.6;
   const cm = comboMul(); if (cm > before) popup('Combo ×' + cm, rock.x, rock.r*2.6 + 10, rock.y, true);
   const got = Math.round(v*mult*cm*coinMul()); runCoins += got; runItems++;
   bestBonus = Math.max(bestBonus, mult*cm);
-  if (v >= 2) popup('+' + got, x, r*1.6 + 6, y, got >= 50);
+  popSum += got;
 }
+// coins from flattened things are added up and shown as one number every third of a second
+let popSum = 0, popT = 0;
+function flushPops(dt){ popT += dt; if (popT < .33) return; popT = 0; if (popSum >= 2){ popup('+' + popSum.toLocaleString(), rock.x + (Math.random() - .5)*rock.r, rock.r*2.2 + 8, rock.y, popSum >= 50); } popSum = 0; }
 function useGate(o){
   for (const g of o.pair ? [o, o.pair] : [o]){ g.dead = true; if (g.mesh) g.mesh.visible = false; }
   const k = o.kind; let msg;
@@ -1123,7 +1144,7 @@ function render(dt){
   const spd = Math.hypot(rock.vx, rock.vy);
   heading = -Math.PI/2;   // camera always faces straight ahead
   const hx = Math.cos(heading), hz = Math.sin(heading);
-  const tall = camera.aspect < 1 ? 1.6 : 1, dist = (36 + r*3.3)*(tall > 1 ? 1.1 : 1), h = (17 + r*2)*tall;
+  const tall = camera.aspect < 1 ? 1.6 : 1, dist = (36 + r*3.3 + r*r*.012)*(tall > 1 ? 1.5 : 1), h = (17 + r*2 + r*r*.006)*tall*(tall > 1 ? 1.25 : 1);   // pulls back faster as the boulder grows, so a big one shows more of the town
   if (phase === 'aim'){ _want.set(rx*.3, 40 + r*1.7, 95 + r*2.3); _want.y += Math.max(0, H(_want.x, _want.z)); _look.set(rx*.2, 4 + r*.2, -110 - r); }
   else { const cx = rx - hx*dist, cz = rz - hz*dist; _want.set(cx, h + Math.max(gh, H(cx, cz), H((cx + rx)/2, (cz + rz)/2) + 4), cz); _look.set(rx + rock.vx*.15, r*.7 + gh, rz + hz*(40 + r*2.5)); }
   const f = 1 - Math.exp(-dt*(phase === 'aim' ? 6 : 4));
@@ -1131,7 +1152,7 @@ function render(dt){
   camera.position.copy(camPos);
   if (shake){ camera.position.x += (Math.random() - .5)*shake; camera.position.y += (Math.random() - .5)*shake; }
   camera.lookAt(camLook);
-  const fov = 62 + Math.min(14, spd*.012);
+  const fov = (camera.aspect < 1 ? 70 : 62) + Math.min(14, spd*.012);
   if (Math.abs(camera.fov - fov) > .05){ camera.fov += (fov - camera.fov)*f; camera.updateProjectionMatrix(); }
 
   // fog and sun follow the rock as it grows
@@ -1228,7 +1249,13 @@ const verParts = v => String(v).replace(/^v/, '').split('.').map(n => parseInt(n
 const newer = (a, b) => { const x = verParts(a), y = verParts(b); for (let i = 0; i < Math.max(x.length, y.length); i++){ if ((x[i]||0) !== (y[i]||0)) return (x[i]||0) > (y[i]||0); } return false; };
 let upd = null;
 const APP = window.Android && Android.update ? Android : null;   // set inside the Android app
-window.updateFailed = () => { $('#verMsg').textContent = 'The download did not finish. Try again.'; toast('Update download failed'); };
+// called by the Android app while it downloads and installs an update
+let updBusy = false;
+const updLabel = t => document.querySelectorAll('.updGo').forEach(b => b.textContent = t);
+window.updateProgress = p => { updLabel(p >= 100 ? 'Installing…' : `Downloading ${p}%`); $('#verMsg').textContent = p >= 100 ? 'Downloaded. Tap Update when your phone asks.' : `Downloading ${p}%`; };
+window.updateNeedsPermission = () => { $('#verMsg').textContent = 'Turn on "Allow from this source" for Boulder Town, then come back. The update will continue.'; };
+window.updateInstalling = () => { updLabel('Installing…'); };
+window.updateFailed = msg => { updBusy = false; updLabel('Update'); $('#verMsg').textContent = (msg || 'The download did not finish.') + ' Try again, or use Download in browser.'; toast('Update failed'); $('#updWeb').hidden = false; };
 async function checkUpdate(force){
   let last = 0; try { last = +localStorage.getItem('btUpdChecked') || 0; } catch(e){}
   if (!force && Date.now() - last < 4*36e5) return;
@@ -1250,11 +1277,12 @@ async function checkUpdate(force){
 }
 document.querySelectorAll('.updGo').forEach(b => b.onclick = () => {
   if (!upd) return;
-  if (APP){ if (upd.url){ APP.update(upd.url); toast('Downloading update…'); $('#verMsg').textContent = 'Downloading. Tap Install when it asks.'; } }
+  if (APP){ if (upd.url && !updBusy){ updBusy = true; APP.update(upd.url); updLabel('Starting…'); $('#verMsg').textContent = 'Starting the download…'; } }
   else if (location.protocol.startsWith('http')) location.replace(location.pathname + '?v=' + encodeURIComponent(upd.tag));
   else if (upd.url) location.href = upd.url;
 });
 $('#verCheck').onclick = () => checkUpdate(true);
+$('#updWebBtn').onclick = () => { location.href = `https://github.com/${REPO}/releases/latest`; };
 setTimeout(() => checkUpdate(false), 2500);
 
 /* ---------- loop ---------- */
