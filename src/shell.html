@@ -27,6 +27,21 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .chips{position:fixed;left:0;right:0;top:calc(72px + env(safe-area-inset-top));display:flex;justify-content:center;gap:6px;z-index:4;pointer-events:none;transition:opacity .3s var(--ease)}
 .chip{padding:5px 11px;border-radius:999px;font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--text)}
 .chip span{color:var(--mute);margin-right:4px}
+#hud2{opacity:0;transition:opacity .3s var(--ease);pointer-events:none}
+#hud2.on{opacity:1}
+.prog{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(130px + env(safe-area-inset-top));bottom:calc(120px + env(safe-area-inset-bottom));max-height:340px;width:34px;border-radius:18px;z-index:4;display:flex;flex-direction:column;align-items:center;padding:8px 0;gap:6px}
+.pflag{color:var(--acc)}
+.ptrack{position:relative;flex:1;width:8px;border-radius:4px;background:rgba(255,255,255,.12);overflow:visible}
+.pfill{position:absolute;left:0;right:0;bottom:0;border-radius:4px;background:linear-gradient(0deg,var(--acc),var(--acc2));box-shadow:0 0 10px rgba(242,196,109,.5);height:0}
+.pbest{position:absolute;left:-6px;right:-6px;height:2px;background:#fff;border-radius:1px}
+.pbest span{position:absolute;right:16px;top:-7px;font-size:9px;font-weight:650;letter-spacing:.05em;color:#fff;text-transform:uppercase;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.plv{font-size:10px;color:var(--mute)}
+.plv b{color:var(--text);font-size:12px}
+.spd{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:calc(84px + env(safe-area-inset-bottom));width:88px;height:88px;border-radius:50%;z-index:4;display:grid;place-items:center}
+.spd svg{position:absolute;inset:4px}
+.snum{text-align:center;line-height:1}
+.snum b{display:block;font-size:22px;font-weight:650;font-variant-numeric:tabular-nums}
+.snum span{font-size:10px;color:var(--mute)}
 .hint{position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:10px 18px;border-radius:999px;font-size:13px;z-index:4;white-space:nowrap;pointer-events:none;transition:opacity .3s var(--ease)}
 .sheet{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(6,7,10,.35);opacity:0;pointer-events:none;transition:opacity .3s var(--ease)}
 .sheet.show{opacity:1;pointer-events:auto}
@@ -51,6 +66,22 @@ button:disabled{opacity:.4;cursor:default}
 .lv{display:flex;gap:3px;margin-top:6px}
 .lv i{width:10px;height:4px;border-radius:2px;background:rgba(255,255,255,.12)}
 .lv i.on{background:var(--acc)}
+.row{--tc:var(--acc);--ti:#2b1d02;--tp:rgba(255,255,255,.12);border:1px solid transparent;transition:background .4s var(--ease),border-color .4s}
+.tname{display:flex;align-items:center;gap:8px}
+.tb{font-size:11px;font-weight:650;letter-spacing:.04em;padding:2px 8px;border-radius:999px;color:var(--tc);background:color-mix(in srgb,var(--tc) 14%,transparent);border:1px solid color-mix(in srgb,var(--tc) 40%,transparent)}
+.row .lv i{background:color-mix(in srgb,var(--tp) 45%,rgba(255,255,255,.06))}
+.row .lv i.on{background:var(--tc);box-shadow:0 0 6px color-mix(in srgb,var(--tc) 60%,transparent)}
+.row button.primary{background:var(--tc);color:var(--ti);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 8px 22px color-mix(in srgb,var(--tc) 30%,transparent)}
+.row.tier1,.row.tier2,.row.tier3,.row.tier4{background:linear-gradient(110deg,color-mix(in srgb,var(--tc) 13%,transparent),rgba(255,255,255,.03) 60%);border-color:color-mix(in srgb,var(--tc) 30%,transparent)}
+.row.tier2 b,.row.tier3 b,.row.tier4 b{color:color-mix(in srgb,var(--tc) 35%,#fff)}
+.row.tier3,.row.tier4{box-shadow:0 0 18px color-mix(in srgb,var(--tc) 14%,transparent)}
+.row.tier4 .lv i.on{animation:glow 1.8s ease-in-out infinite alternate}
+.row.maxed{background:linear-gradient(110deg,rgba(255,122,133,.16),rgba(195,139,255,.14),rgba(106,183,255,.14),rgba(95,211,154,.14),rgba(242,196,109,.16));border-color:rgba(255,255,255,.22)}
+.row.maxed .tb{color:#fff;background:linear-gradient(90deg,#ff7a85,#c38bff,#6ab7ff,#5fd39a,#f2c46d);border-color:transparent;color:#1a1a1a}
+.row.maxed .lv i.on{background:linear-gradient(90deg,#ff7a85,#c38bff,#6ab7ff,#5fd39a,#f2c46d);background-size:600% 100%}
+.row.up{animation:tierUp .9s var(--ease)}
+@keyframes tierUp{0%{transform:scale(1)}25%{transform:scale(1.04);box-shadow:0 0 40px var(--tc)}100%{transform:scale(1)}}
+@keyframes glow{from{opacity:.75}to{opacity:1;box-shadow:0 0 10px var(--tc)}}
 .row button{padding:9px 12px;min-width:84px;font-variant-numeric:tabular-nums}
 .head{display:flex;align-items:center;gap:10px;margin-bottom:4px}
 .head h1{flex:1;font-size:22px;margin:0}
@@ -84,6 +115,10 @@ button:disabled{opacity:.4;cursor:default}
   <div class="chip glass"><span>Distance</span><b id="cDist">0</b></div>
   <div class="chip glass"><span>Earned</span><b id="cEarn">0</b></div>
   <div class="chip glass" id="chipMult" hidden><span>Bonus</span><b id="cMult" style="color:var(--acc)">×1</b></div>
+</div>
+<div id="hud2">
+  <div class="prog glass"><div class="pflag"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></div><div class="ptrack"><div class="pfill" id="progFill"></div><div class="pbest" id="progBest" hidden><span>Best</span></div></div><div class="plv">Lv <b id="progLv">1</b></div></div>
+  <div class="spd glass"><svg viewBox="0 0 80 80" width="80" height="80"><circle cx="40" cy="40" r="30" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="6" stroke-dasharray="188 400" stroke-linecap="round" transform="rotate(135 40 40)"/><circle id="spdArc" cx="40" cy="40" r="30" fill="none" stroke="var(--acc)" stroke-width="6" stroke-dasharray="188 400" stroke-dashoffset="188" stroke-linecap="round" transform="rotate(135 40 40)" style="transition:stroke-dashoffset .2s linear"/></svg><div class="snum"><b id="spdNum">0</b><span>km/h</span></div></div>
 </div>
 <div class="hint glass" id="hint">Drag down to pull back, sideways to aim, then let go</div>
 
