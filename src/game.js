@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '2.5';
+const VERSION = '2.6';
 const REPO = 'whiteli9htnin/boulder-town';
 const $ = s => document.querySelector(s);
 
@@ -77,6 +77,50 @@ const BLDG = ['#b8aea4','#a4a8b0','#c4b8a8','#8a96a4','#b0a090'];
 const AWN = ['#e05a5a','#4f8fe0','#5ec27a','#f2c46d'];
 
 let chunks = [], runSeed = 1;
+
+/* terrain: gentle rolling hills (flat at the start, lower in town) and ponds along the edges */
+const smooth = (a, b, v) => { const t = clamp((v - a)/(b - a), 0, 1); return t*t*(3 - 2*t); };
+let hs = [0, 0, 0];
+const pondCache = new Map();
+function pondsFor(ci){
+  if (ci < 1) return [];
+  let p = pondCache.get(ci); if (p) return p;
+  const R = rng(runSeed*31 + ci*7717), top = -(ci+1)*CH, zi = zoneAt(ci*CH), road = zi > 0 ? top + CH/2 : null;
+  p = [];
+  if (zi < 3 && R() < (zi === 0 ? .55 : .35)){
+    const n = R() < .3 ? 2 : 1;
+    for (let i = 0; i < n; i++){
+      const az = road === null ? 80 + R()*70 : 60 + R()*30, ax = 120 + R()*130;
+      const side = i === 0 || !p.length ? (R() < .5 ? -1 : 1) : -p[0].side;
+      let lo = top + az + 20, hi = top + CH - az - 20;
+      if (road !== null){ if (R() < .5) hi = road - az - 70; else lo = road + az + 70; }
+      if (hi <= lo) continue;
+      p.push({side, x:side*(WX - ax - 30 - R()*120), z:lo + R()*(hi - lo), ax, az});
+    }
+  }
+  pondCache.set(ci, p); return p;
+}
+function hillH(x, z){
+  const d = -z, AMP = [46, 40, 30, 18];
+  let amp = AMP[0]; for (let i = 1; i < ZONES.length; i++) amp += (AMP[i] - AMP[i-1])*smooth(ZONES[i].from - 300, ZONES[i].from + 300, d);   // eases between zones, no steps
+  amp *= smooth(250, 900, d);
+  if (!amp) return 0;
+  const edge = smooth(WX, WX - 320, Math.abs(x));
+  return amp*edge*(.6*Math.sin(d*.0045 + hs[0]) + .4*Math.sin(d*.0017 + hs[1]) + .35*Math.sin(x*.004 + d*.002 + hs[2]));
+}
+function pondAt(x, z){
+  const ci = Math.floor(-z/CH);
+  for (let k = ci - 1; k <= ci + 1; k++) for (const p of pondsFor(k)){
+    const q = ((x - p.x)/p.ax)**2 + ((z - p.z)/p.az)**2; if (q < 2) return {p, q};
+  }
+  return null;
+}
+function H(x, z){
+  let h = hillH(x, z); const w = pondAt(x, z);
+  if (w){ const hc = w.p.hc ?? (w.p.hc = hillH(w.p.x, w.p.z)); h += (hc - h)*smooth(2, 1, w.q); if (w.q < 1) h -= 26*(1 - w.q); }
+  return h;
+}
+const inPond = (x, z) => { const w = pondAt(x, z); return w && w.q < .85 ? w.p : null; };
 function add(c, t, x, y, extra){
   const o = Object.assign({t, x, y, r:T[t].r, a:0, dead:false, ph:Math.random()*6.28, slots:null}, extra || {});
   if (o.x - o.r < -WX || o.x + o.r > WX) return null;
@@ -161,6 +205,9 @@ function gen(ci){
   }
   const pads = ci === 0 ? 0 : 1 + (R() < .35 ? 1 : 0);
   for (let i = 0; i < pads; i++){ const x = -WX*0.7 + R()*WX*1.4, y = ry(); c.objs.unshift({t:'pad', x, y, r:22, a:-Math.PI/2 + (R()-.5)*0.6, dead:false, cool:0}); }
+  const ps = pondsFor(ci);
+  if (ps.length) c.objs = c.objs.filter(o => { const w = o.t === 'gate' ? null : pondAt(o.x, o.y); return !w || w.q > 1.25 + (o.r || 0)/150; });
+  for (const g of c.objs) if (g.t === 'gate' && g.pair && !c.objs.includes(g.pair)) g.pair = null;
   return c;
 }
 function chunkAt(ci){ while (chunks.length <= ci) chunks.push(gen(chunks.length)); return chunks[ci]; }
@@ -269,7 +316,7 @@ const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _q = new THREE.Quater
 function placeObj(o){
   if (!o.slots) return;
   const bob = o.run ? Math.abs(Math.sin(o.ph))*1.6 : 0;
-  const base = _m.makeRotationY(-o.a); base.setPosition(o.x, bob, o.y);
+  const base = _m.makeRotationY(-o.a); base.setPosition(o.x, bob + (o.gy ?? (o.t === 'car' || o.t === 'truck' || T[o.t].walk ? H(o.x, o.y) : (o.gy = H(o.x, o.y)))), o.y);
   const ps = o.parts;
   for (let i = 0; i < ps.length; i++){
     const p = ps[i], slot = o.slots[i]; if (slot < 0) continue;
@@ -306,16 +353,24 @@ function padTex(){
 const ROADTEX = roadTex(), PADTEX = padTex();
 const roadMat = new THREE.MeshStandardMaterial({map:ROADTEX, roughness:1});
 const padMat = new THREE.MeshBasicMaterial({map:PADTEX, transparent:true, depthWrite:false});
-const groundGeo = new THREE.PlaneGeometry(2*WX, CH, 30, 8).rotateX(-Math.PI/2);
+const waterGeo = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI/2);
+const waterMat = new THREE.MeshStandardMaterial({color:'#3f8fd0', roughness:.15, metalness:.1, transparent:true, opacity:.88});
+const groundGeo = new THREE.PlaneGeometry(2*WX, CH, 60, 16).rotateX(-Math.PI/2);
+const SAND = new THREE.Color('#d9c48e');
+// lay a flat geometry (positions relative to x0,z0) over the terrain
+function drape(g, x0, z0, off){ const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, H(x0 + p.getX(i), z0 + p.getZ(i)) + off); p.needsUpdate = true; g.computeVertexNormals(); return g; }
 const groundMat = new THREE.MeshStandardMaterial({vertexColors:true, roughness:1});
 function groundMesh(c){
   const g = groundGeo.clone(), pos = g.attributes.position, col = [], z = ZONES[c.zi], a = new THREE.Color(z.ground), b = new THREE.Color(z.ground2), R = rng(c.ci*31 + 7);
-  for (let i = 0; i < pos.count; i++){ _c.copy(a).lerp(b, R()); col.push(_c.r, _c.g, _c.b); }
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  const m = new THREE.Mesh(g, groundMat); m.position.set(0, 0, (c.top + c.bot)/2); m.receiveShadow = true; return m;
+  const zc = (c.top + c.bot)/2;
+  for (let i = 0; i < pos.count; i++){ _c.copy(a).lerp(b, R()); const w = pondAt(pos.getX(i), zc + pos.getZ(i)); if (w && w.q < 1.5) _c.lerp(SAND, smooth(1.5, 1.05, w.q)*.85); col.push(_c.r, _c.g, _c.b); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); drape(g, 0, zc, 0);
+  const m = new THREE.Mesh(g, groundMat); m.position.set(0, 0, zc); m.receiveShadow = true; return m;
 }
 const outerMat = new THREE.MeshStandardMaterial({color:'#3f6a30', roughness:1});
-const outer = new THREE.Mesh(new THREE.PlaneGeometry(20000, 20000).rotateX(-Math.PI/2), outerMat); outer.position.y = -.5; outer.receiveShadow = true; scene.add(outer);
+// grass beyond both sides of the course (the course itself has hills, so this must not reach inside it)
+const outer = new THREE.Group(); scene.add(outer);
+for (const sx of [-1, 1]){ const m = new THREE.Mesh(new THREE.PlaneGeometry(10000, 20000).rotateX(-Math.PI/2), outerMat); m.position.set(sx*(WX + 5000 - 2), -.5, 0); m.receiveShadow = true; outer.add(m); }
 const startGround = new THREE.Mesh(new THREE.PlaneGeometry(2*WX, BACK + 300).rotateX(-Math.PI/2), new THREE.MeshStandardMaterial({color:'#56903a', roughness:1}));
 startGround.position.set(0, 0, (BACK + 300)/2); startGround.receiveShadow = true; scene.add(startGround);
 // start line
@@ -344,14 +399,15 @@ function gateMesh(o){
   for (const sx of [-1, 1]){ const p = new THREE.Mesh(new THREE.BoxGeometry(4*s, h + 6*s, 4*s), postMat); p.position.set(sx*w/2, (h + 6*s)/2, 0); p.castShadow = true; g.add(p); }
   const bar = new THREE.Mesh(new THREE.BoxGeometry(w + 6*s, 5*s, 5*s), col); bar.position.y = h + 6*s; bar.castShadow = true; g.add(bar);
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, w*96/256), gateMat(o.kind)); panel.position.y = h - w*48/256 + 3*s; g.add(panel);
-  g.position.set(o.x, 0, o.y); o.mesh = g; return g;
+  g.position.set(o.x, H(o.x, o.y), o.y); o.mesh = g; return g;
 }
 function liveChunk(c){
   if (c.live) return; c.live = true;
   c.meshes = [groundMesh(c)];
-  if (c.road !== null){ const m = new THREE.Mesh(new THREE.PlaneGeometry(2*WX, 100).rotateX(-Math.PI/2), roadMat); m.position.set(0, .4, c.road); m.receiveShadow = true; c.meshes.push(m); }
+  if (c.road !== null){ const m = new THREE.Mesh(drape(new THREE.PlaneGeometry(2*WX, 100, 60, 2).rotateX(-Math.PI/2), 0, c.road, .6), roadMat); m.position.set(0, 0, c.road); m.receiveShadow = true; c.meshes.push(m); }
+  for (const p of pondsFor(c.ci)){ const m = new THREE.Mesh(waterGeo, waterMat); m.scale.set(p.ax*.97, 1, p.az*.97); m.position.set(p.x, (p.hc ?? (p.hc = hillH(p.x, p.z))) - 3, p.z); c.meshes.push(m); }
   for (const o of c.objs){
-    if (o.t === 'pad'){ const m = new THREE.Mesh(new THREE.PlaneGeometry(36, 60).rotateX(-Math.PI/2), padMat); m.rotation.y = -o.a - Math.PI/2; m.position.set(o.x, .8, o.y); c.meshes.push(m); o.mesh = m; }
+    if (o.t === 'pad'){ const m = new THREE.Mesh(drape(new THREE.PlaneGeometry(36, 60, 3, 5).rotateX(-Math.PI/2).rotateY(-o.a - Math.PI/2), o.x, o.y, 1), padMat); m.position.set(o.x, 0, o.y); c.meshes.push(m); o.mesh = m; }
     else if (o.t === 'gate'){ if (!o.dead) c.meshes.push(gateMesh(o)); }
     else if (!o.dead) spawnObj(o);
   }
@@ -378,7 +434,7 @@ const finish = new THREE.Group(); scene.add(finish);
   const c = document.createElement('canvas'); c.width = 512; c.height = 32; const x = c.getContext('2d');
   for (let i = 0; i < 32; i++) for (let j = 0; j < 2; j++){ x.fillStyle = (i + j) % 2 ? '#1b1d22' : '#f2f4f7'; x.fillRect(i*16, j*16, 16, 16); }
   const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.wrapS = THREE.RepeatWrapping; t.repeat.set(5, 1);
-  const strip = new THREE.Mesh(new THREE.PlaneGeometry(2*WX, 40).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({map:t})); strip.position.y = 1.2; finish.add(strip);
+  const strip = new THREE.Mesh(new THREE.PlaneGeometry(2*WX, 40, 60, 1).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({map:t})); finish.add(strip); finish.userData.strip = strip;
   const b = document.createElement('canvas'); b.width = 1024; b.height = 96; const y = b.getContext('2d');
   for (let i = 0; i < 64; i++) for (let j = 0; j < 6; j++){ y.fillStyle = (i + j) % 2 ? '#1b1d22' : '#f2f4f7'; y.fillRect(i*16, j*16, 16, 16); }
   y.fillStyle = 'rgba(242,196,109,.95)'; y.fillRect(352, 8, 320, 80);
@@ -441,14 +497,14 @@ function burst(x, z, y0, n, cols, sp, size){
   for (let i = 0; i < n; i++){
     const a = Math.random()*6.283, s = sp*(.3 + Math.random()), slot = debNext; debNext = (debNext + 1) % DEB;
     debMesh.setColorAt(slot, _c.set(pick(Math.random, cols)));
-    debs.push({slot, x, y:y0*Math.random(), z, vx:Math.cos(a)*s, vy:sp*(.4 + Math.random()*.9), vz:Math.sin(a)*s, rx:Math.random()*6, ry:Math.random()*6, t:0, life:.7 + Math.random()*.6, s:size*(.5 + Math.random())});
+    const g0 = H(x, z); debs.push({slot, x, y:g0 + y0*Math.random(), z, g:g0, vx:Math.cos(a)*s, vy:sp*(.4 + Math.random()*.9), vz:Math.sin(a)*s, rx:Math.random()*6, ry:Math.random()*6, t:0, life:.7 + Math.random()*.6, s:size*(.5 + Math.random())});
   }
   debMesh.instanceColor.needsUpdate = true;
 }
 
 /* ---------- game state ---------- */
 const rock = {x:0, y:0, vx:0, vy:0, r:10, area:0};
-let phase = 'aim', shake = 0, stopT = 0, runCoins = 0, runItems = 0, maxDist = 0, lastZone = 0;
+let inWater = false, phase = 'aim', shake = 0, stopT = 0, runCoins = 0, runItems = 0, maxDist = 0, lastZone = 0;
 let mult = 1, combo = 0, comboT = 0, bestBonus = 1;
 const comboMul = () => 1 + Math.min(4, Math.floor(combo/8))*.5;
 let aim = null, steer = 0, keys = {}, heading = -Math.PI/2;
@@ -456,8 +512,8 @@ const camPos = new THREE.Vector3(0, 40, 120), camLook = new THREE.Vector3(0, 10,
 
 function newRun(){
   for (const c of chunks) killChunk(c);
-  runSeed = (Math.random()*1e9)|0; chunks = []; liveLo = 0; liveHi = -1;
-  rock.x = 0; rock.y = 0; rock.vx = rock.vy = 0; finish.position.set(0, 0, -levelLen(S.level)*10);
+  runSeed = (Math.random()*1e9)|0; chunks = []; pondCache.clear(); { const R = rng(runSeed); hs = [R()*6.28, R()*6.28, R()*6.28]; } liveLo = 0; liveHi = -1;
+  rock.x = 0; rock.y = 0; rock.vx = rock.vy = 0; finish.position.set(0, 0, -levelLen(S.level)*10); drape(finish.userData.strip.geometry, 0, -levelLen(S.level)*10, 1.5);
   rock.r = 10 + 2*L('start'); rock.area = Math.PI*rock.r*rock.r;
   rockMesh.quaternion.identity();
   phase = 'aim'; stopT = 0; runCoins = 0; runItems = 0; maxDist = 0; lastZone = 0; aim = null; heading = -Math.PI/2;
@@ -564,9 +620,20 @@ function step(dt){
     const A = Math.max(1.6, 22*Math.pow(.87, L('roll'))), B = Math.max(.014, .09*Math.pow(.92, L('roll')));
     const drag = rock.r*.35*Math.pow(.96, L('roll'));   // a bigger rock is heavier to keep rolling
     fwd = Math.min(MAXSPD, Math.max(0, fwd - (A + B*fwd + drag)*dt));   // top speed keeps the world able to load ahead
+    // hills: rolling downhill speeds you up, uphill slows you down, and side slopes pull you sideways
+    const sl = (H(rock.x, rock.y - 10) - H(rock.x, rock.y + 10))/20, sx = (H(rock.x + 10, rock.y) - H(rock.x - 10, rock.y))/20;
+    fwd = Math.min(MAXSPD, Math.max(0, fwd - 420*sl*dt));
+    // ponds: a small rock bogs down in the water; a big one just ploughs through
+    const wp = inPond(rock.x, rock.y);
+    if (wp && rock.r < wp.az*.9){
+      fwd *= Math.exp(-dt*2.6);
+      if (!wp.hit){ wp.hit = true; noise(.4, 700, .35); popup('Splash!', rock.x, rock.r*2.4 + 10, rock.y, true); }
+      if (Math.random() < dt*30) burst(rock.x, rock.y, rock.r*.3, 4, ['#9fd3ff', '#ffffff'], 60 + fwd*.08, 2.5);
+      inWater = true;
+    } else inWater = false;
     const maxSide = Math.min(fwd*.55, 140 + 30*L('steer'));
     const want = st*maxSide, ease = st ? 3 + .3*L('steer') : 1.5;
-    rock.vx += (want - rock.vx)*(1 - Math.exp(-dt*ease));
+    rock.vx += (want - rock.vx)*(1 - Math.exp(-dt*ease)) - 260*sx*dt;
     if (Math.abs(rock.vx) > Math.max(maxSide, 40)) rock.vx *= Math.exp(-dt*4);   // sideways bumps fade out
     rock.vy = -fwd;
     const subs = Math.min(10, Math.max(1, Math.ceil(Math.hypot(rock.vx, rock.vy)*dt/Math.max(12, rock.r*.6)))), sdt = dt/subs;
@@ -642,7 +709,7 @@ function step(dt){
   }
 
   // debris
-  for (const p of debs){ p.t += dt; p.vy -= 400*dt; p.x += p.vx*dt; p.y = Math.max(p.s/2, p.y + p.vy*dt); p.z += p.vz*dt; if (p.y <= p.s/2){ p.vx *= .9; p.vz *= .9; p.vy = Math.abs(p.vy)*.3; } p.rx += dt*6; }
+  for (const p of debs){ p.t += dt; p.vy -= 400*dt; p.x += p.vx*dt; p.y = Math.max(p.g + p.s/2, p.y + p.vy*dt); p.z += p.vz*dt; if (p.y <= p.g + p.s/2){ p.vx *= .9; p.vz *= .9; p.vy = Math.abs(p.vy)*.3; } p.rx += dt*6; }
   debs = debs.filter(p => { if (p.t < p.life) return true; debMesh.setMatrixAt(p.slot, ZERO); return false; });
   for (const p of debs){ const k = 1 - Math.max(0, (p.t - p.life*.6)/(p.life*.4)); _e.set(p.rx, p.ry + p.rx, 0); _q.setFromEuler(_e); _m.compose(_v.set(p.x, p.y, p.z), _q, _s.setScalar(p.s*k)); debMesh.setMatrixAt(p.slot, _m); }
   debMesh.instanceMatrix.needsUpdate = true;
@@ -688,7 +755,7 @@ function endRun(cleared){
   $('#sSize').classList.toggle('new', newSize); $('#sDist').classList.toggle('new', newDist);
   $('#sItems').textContent = runItems.toLocaleString(); $('#sCoins').textContent = '+' + runCoins.toLocaleString();
   const pct = Math.round(Math.min(1, maxDist/(levelLen(cleared || S.level)*10))*100);
-  $('#endTitle').textContent = cleared ? `Level ${cleared} complete` : newSize || newDist ? 'New record' : 'Rolled to a stop';
+  $('#endTitle').textContent = cleared ? `Level ${cleared} complete` : inWater ? 'Stuck in a pond' : newSize || newDist ? 'New record' : 'Rolled to a stop';
   $('#endSub').textContent = cleared ? `Finish bonus included. Level ${S.level} is ${levelLen(S.level).toLocaleString()} m long.` : `You made it ${pct}% of the way through level ${S.level}.` + (newDist ? ' Your farthest roll yet.' : '');
   if (bestBonus > 1) $('#endSub').textContent += ` Top bonus ×${Math.round(bestBonus*10)/10}.`;
   setTimeout(() => { if (phase === 'over') showSheet('#endSheet'); }, 600);
@@ -701,7 +768,8 @@ function render(dt){
   const r = rock.r;
   let rx = rock.x, rz = rock.y;
   if (phase === 'aim' && aim){ rx = aim.px; rz = aim.py; }
-  rockMesh.position.set(rx, r, rz); rockMesh.scale.setScalar(r);
+  const gh = phase === 'aim' ? 0 : H(rx, rz), wp = phase === 'roll' && inPond(rx, rz);
+  rockMesh.position.set(rx, r + gh - (wp ? Math.min(r*.5, 14) : 0), rz); rockMesh.scale.setScalar(r);
 
   // slingshot bands and aim dots
   if (phase === 'aim'){
@@ -722,7 +790,7 @@ function render(dt){
   const hx = Math.cos(heading), hz = Math.sin(heading);
   const tall = camera.aspect < 1 ? 1.6 : 1, dist = (36 + r*3.3)*(tall > 1 ? 1.1 : 1), h = (17 + r*2)*tall;
   if (phase === 'aim'){ _want.set(rx*.3, 40 + r, 95 + r*2); _look.set(rx*.2, 4, -110); }
-  else { _want.set(rx - hx*dist, h, rz - hz*dist); _look.set(rx + rock.vx*.15, r*.7, rz + hz*(40 + r*2.5)); }
+  else { const cx = rx - hx*dist, cz = rz - hz*dist; _want.set(cx, h + Math.max(gh, H(cx, cz), H((cx + rx)/2, (cz + rz)/2) + 4), cz); _look.set(rx + rock.vx*.15, r*.7 + gh, rz + hz*(40 + r*2.5)); }
   const f = 1 - Math.exp(-dt*(phase === 'aim' ? 6 : 4));
   camPos.lerp(_want, f); camLook.lerp(_look, 1 - Math.exp(-dt*6));
   camera.position.copy(camPos);
@@ -734,9 +802,9 @@ function render(dt){
   // fog and sun follow the rock as it grows
   scene.fog.near = 380 + r*10; scene.fog.far = 1500 + r*28; camera.far = scene.fog.far + 400; camera.updateProjectionMatrix();
   const sz = 220 + r*5;
-  sun.position.set(rx + 160 + r*2, 320 + r*4, rz + 90 + r); sun.target.position.set(rx + hx*sz*.5, 0, rz + hz*sz*.5);
+  sun.position.set(rx + 160 + r*2, 320 + r*4, rz + 90 + r); sun.target.position.set(rx + hx*sz*.5, gh, rz + hz*sz*.5); sun.position.y += gh;
   const sc = sun.shadow.camera; if (sc.right !== sz){ sc.left = -sz; sc.right = sz; sc.top = sz; sc.bottom = -sz; sc.far = 1400 + r*10; sc.updateProjectionMatrix(); }
-  outer.position.x = rx; outer.position.z = rz;
+  outer.position.z = rz;
 
   for (const k in KINDS){ const K = KINDS[k]; if (K.dirty){ K.mesh.instanceMatrix.needsUpdate = true; K.dirty = false; } if (K.cdirty){ K.mesh.instanceColor.needsUpdate = true; K.cdirty = false; } }
   renderer.render(scene, camera);
@@ -747,7 +815,7 @@ function render(dt){
 const pops = [], popEls = [];
 for (let i = 0; i < 24; i++){ const d = document.createElement('div'); d.className = 'pop'; d.style.opacity = 0; document.body.appendChild(d); popEls.push(d); }
 let popNext = 0;
-function popup(txt, x, y, z, big){ const el = popEls[popNext]; popNext = (popNext + 1) % popEls.length; el.textContent = txt; el.className = 'pop' + (big ? ' big' : ''); pops.push({el, x, y, z, t:0}); if (pops.length > popEls.length) pops.shift(); }
+function popup(txt, x, y, z, big){ const el = popEls[popNext]; popNext = (popNext + 1) % popEls.length; el.textContent = txt; el.className = 'pop' + (big ? ' big' : ''); pops.push({el, x, y:y + H(x, z), z, t:0}); if (pops.length > popEls.length) pops.shift(); }
 function drawPops(dt){
   for (let i = pops.length - 1; i >= 0; i--){
     const p = pops[i]; p.t += dt; p.y += dt*25;
