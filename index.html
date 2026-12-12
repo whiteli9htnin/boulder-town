@@ -83,8 +83,9 @@ button:disabled{opacity:.4;cursor:default}
   <div class="chip glass"><span>Size</span><b id="cSize">0</b></div>
   <div class="chip glass"><span>Distance</span><b id="cDist">0</b></div>
   <div class="chip glass"><span>Earned</span><b id="cEarn">0</b></div>
+  <div class="chip glass" id="chipMult" hidden><span>Bonus</span><b id="cMult" style="color:var(--acc)">×1</b></div>
 </div>
-<div class="hint glass" id="hint">Drag back from the rock, then let go</div>
+<div class="hint glass" id="hint">Drag down to pull back, sideways to aim, then let go</div>
 
 <div class="sheet" id="endSheet"><div class="card glass">
   <div class="upd" id="updEnd" hidden><div class="grow"><b>Update available</b><div class="mute updTxt"></div></div><button class="primary updGo">Update</button></div>
@@ -129,7 +130,7 @@ button:disabled{opacity:.4;cursor:default}
 </script>
 <script>
 'use strict';
-const VERSION = '2.0';
+const VERSION = '2.1';
 const REPO = 'whiteli9htnin/boulder-town';
 const $ = s => document.querySelector(s);
 
@@ -166,7 +167,7 @@ const T = {
   mailbox:{r:5,v:2}, hydrant:{r:5,v:2}, bin:{r:6,v:2}, bush:{r:9,v:4}, fence:{r:7,v:3}, hay:{r:10,v:5}, bench:{r:9,v:4},
   cow:{r:12,v:9,walk:30}, tree:{r:15,v:10}, car:{r:18,v:16,drive:1}, shed:{r:24,v:22}, truck:{r:27,v:30,drive:1}, silo:{r:22,v:20},
   house:{r:46,v:65}, barn:{r:58,v:85}, shop:{r:64,v:110}, apartment:{r:95,v:220}, tower:{r:140,v:450},
-  pad:{r:22,v:0}
+  pad:{r:22,v:0}, coin:{r:5,v:5}, gate:{r:0,v:0}
 };
 const ZONES = [
   {name:'Farmland', from:0,     ground:'#5f9a3c', ground2:'#4f8731'},
@@ -193,7 +194,7 @@ function add(c, t, x, y, extra){
   if (o.x - o.r < -WX || o.x + o.r > WX) return null;
   c.objs.push(o); return o;
 }
-function clearOf(c, x, y, r){ for (const o of c.objs) if (o.t !== 'pad' && Math.hypot(o.x-x, o.y-y) < o.r + r) return false; return true; }
+function clearOf(c, x, y, r){ for (const o of c.objs) if (o.t !== 'pad' && o.t !== 'gate' && Math.hypot(o.x-x, o.y-y) < o.r + r) return false; return true; }
 
 function gen(ci){
   const R = rng(runSeed * 7919 + ci * 104729);
@@ -252,6 +253,23 @@ function gen(ci){
     scatter('cone', zi > 1 ? 6 : 2); scatter('bin', 3);
     scatter('flower', zi === 1 ? 30 : 8, flower);
     scatter('bush', zi === 1 ? 6 : 3); scatter('tree', zi === 1 ? 4 : 2);
+  }
+  // bonus gates: drive through one for a multiplier, bigger rock or more speed
+  if (ci > 0 && R() < .55){
+    const kinds = zi === 0 ? ['x2','x2','grow','speed'] : zi === 1 ? ['x2','x2','grow','speed','x3'] : ['x2','x3','x3','grow','speed'];
+    const gw = 110 + zi*30, gy = c.road !== null ? c.road : ry(), gx = -WX + 200 + R()*(WX*2 - 400);
+    const k1 = pick(R, kinds);
+    if (R() < .4){
+      let k2 = pick(R, kinds); if (k2 === k1) k2 = k1 === 'grow' ? 'x2' : 'grow';
+      const a = {t:'gate', x:gx - gw/2 - 12, y:gy, r:0, w:gw, kind:k1, dead:false}, b = {t:'gate', x:gx + gw/2 + 12, y:gy, r:0, w:gw, kind:k2, dead:false};
+      a.pair = b; b.pair = a; c.objs.push(a, b);
+    } else c.objs.push({t:'gate', x:gx, y:gy, r:0, w:gw, kind:k1, dead:false});
+  }
+  // trails of floating coins
+  const trails = ci === 0 ? 1 : (R() < .7 ? 1 : 0) + (R() < .3 ? 1 : 0);
+  for (let i = 0; i < trails; i++){
+    const x0 = ci === 0 ? 0 : -WX + 150 + R()*(WX*2 - 300), y0 = ci === 0 ? -120 : bot - 40 - R()*200, wob = (R() - .5)*80, n = 8 + (R()*6|0);
+    for (let j = 0; j < n; j++){ const x = x0 + Math.sin(j*.5)*wob, y = y0 - j*24; if (y < top + 10) break; if (clearOf(c, x, y, 8)) add(c, 'coin', x, y, {a:j*.4}); }
   }
   const pads = ci === 0 ? 0 : 1 + (R() < .35 ? 1 : 0);
   for (let i = 0; i < pads; i++){ const x = -WX*0.7 + R()*WX*1.4, y = ry(); c.objs.unshift({t:'pad', x, y, r:22, a:-Math.PI/2 + (R()-.5)*0.6, dead:false, cool:0}); }
@@ -327,6 +345,7 @@ const P = (k, x, y, z, sx, sy, sz, col, rz) => [k, x, y, z, sx, sy, sz, col, rz 
 function partsFor(o){
   const r = o.r;
   switch (o.t){
+    case 'coin': return [P('cyl',0,13,0,11,2,11,'#f2c46d',Math.PI/2), P('cyl',0,13,0,7,2.4,7,'#ffe0a3',Math.PI/2)];
     case 'flower': return [P('sph',0,2.2,0,3.2,3.2,3.2,o.col), P('cyl',0,1,0,.6,2,.6,'#3f8a3a')];
     case 'cone': return [P('cone',0,4.5,0,7,9,7,'#ff7a2a'), P('box',0,.5,0,8,1,8,'#ff7a2a'), P('cyl',0,5,0,4.6,1.4,4.6,'#ffffff')];
     case 'person': return [P('box',0,3.5,0,3.4,7,4.6,o.pants), P('box',0,10,0,4,7,6,o.shirt), P('sph',0,15.5,0,4.6,5,4.6,o.skin), P('box',0,10.5,3.8,1.6,6,1.6,o.skin), P('box',0,10.5,-3.8,1.6,6,1.6,o.skin)];
@@ -418,12 +437,34 @@ startLine.position.set(0, .3, -60); scene.add(startLine);
 const backHills = [];
 for (let x = -WX; x <= WX; x += 90) backHills.push({x, y:BACK + 50, h:50 + Math.random()*60});
 
+const GATES = {x2:{col:'#f2c46d', txt:'×2 COINS'}, x3:{col:'#ff9f5a', txt:'×3 COINS'}, grow:{col:'#4fa3e0', txt:'+50% SIZE'}, speed:{col:'#5ec27a', txt:'SPEED UP'}};
+const gateMats = {};
+function gateMat(kind){
+  if (gateMats[kind]) return gateMats[kind];
+  const g = GATES[kind], c = document.createElement('canvas'); c.width = 256; c.height = 96; const x = c.getContext('2d');
+  x.fillStyle = g.col; x.globalAlpha = .55; x.fillRect(0, 0, 256, 96); x.globalAlpha = 1;
+  x.strokeStyle = '#fff'; x.lineWidth = 6; x.strokeRect(3, 3, 250, 90);
+  x.fillStyle = '#fff'; x.font = 'bold 46px Segoe UI, Roboto, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 6; x.fillText(g.txt, 128, 50);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+  return gateMats[kind] = new THREE.MeshBasicMaterial({map:t, transparent:true, side:THREE.DoubleSide, depthWrite:false, fog:true});
+}
+const postMat = stdMat({color:'#f2f4f7'});
+function gateMesh(o){
+  const s = Math.max(1, rock.r/30), w = o.w*s, h = 46*s; o.ww = w;
+  const g = new THREE.Group(), col = stdMat({color:GATES[o.kind].col});
+  for (const sx of [-1, 1]){ const p = new THREE.Mesh(new THREE.BoxGeometry(4*s, h + 6*s, 4*s), postMat); p.position.set(sx*w/2, (h + 6*s)/2, 0); p.castShadow = true; g.add(p); }
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(w + 6*s, 5*s, 5*s), col); bar.position.y = h + 6*s; bar.castShadow = true; g.add(bar);
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, w*96/256), gateMat(o.kind)); panel.position.y = h - w*48/256 + 3*s; g.add(panel);
+  g.position.set(o.x, 0, o.y); o.mesh = g; return g;
+}
 function liveChunk(c){
   if (c.live) return; c.live = true;
   c.meshes = [groundMesh(c)];
   if (c.road !== null){ const m = new THREE.Mesh(new THREE.PlaneGeometry(2*WX, 100).rotateX(-Math.PI/2), roadMat); m.position.set(0, .4, c.road); m.receiveShadow = true; c.meshes.push(m); }
   for (const o of c.objs){
     if (o.t === 'pad'){ const m = new THREE.Mesh(new THREE.PlaneGeometry(36, 60).rotateX(-Math.PI/2), padMat); m.rotation.y = -o.a - Math.PI/2; m.position.set(o.x, .8, o.y); c.meshes.push(m); o.mesh = m; }
+    else if (o.t === 'gate'){ if (!o.dead) c.meshes.push(gateMesh(o)); }
     else if (!o.dead) spawnObj(o);
   }
   // hills along both side edges
@@ -436,9 +477,9 @@ function liveChunk(c){
 }
 function killChunk(c){
   if (!c.live) return; c.live = false;
-  for (const m of c.meshes){ scene.remove(m); if (m.geometry !== groundGeo) m.geometry.dispose(); }
+  for (const m of c.meshes){ scene.remove(m); if (m.geometry && m.geometry !== groundGeo) m.geometry.dispose(); }
   c.meshes = null;
-  for (const o of c.objs) if (o.t !== 'pad') despawnObj(o);
+  for (const o of c.objs) if (o.t !== 'pad' && o.t !== 'gate') despawnObj(o);
   for (const h of c.hills) if (h.slot >= 0) freeSlot('cone', h.slot);
   c.hills = null;
 }
@@ -503,6 +544,9 @@ function burst(x, z, y0, n, cols, sp, size){
 /* ---------- game state ---------- */
 const rock = {x:0, y:0, vx:0, vy:0, r:10, area:0};
 let phase = 'aim', shake = 0, stopT = 0, runCoins = 0, runItems = 0, maxDist = 0, lastZone = 0;
+let mult = 1, combo = 0, comboT = 0, bestBonus = 1;
+const MAXANG = 1.25; // the rock can steer at most this far (radians) from straight ahead
+const comboMul = () => 1 + Math.min(4, Math.floor(combo/8))*.5;
 let aim = null, steer = 0, keys = {}, heading = -Math.PI/2;
 const camPos = new THREE.Vector3(0, 40, 120), camLook = new THREE.Vector3(0, 10, -100);
 
@@ -513,6 +557,7 @@ function newRun(){
   rock.r = 10 + 2*L('start'); rock.area = Math.PI*rock.r*rock.r;
   rockMesh.quaternion.identity();
   phase = 'aim'; stopT = 0; runCoins = 0; runItems = 0; maxDist = 0; lastZone = 0; aim = null; heading = -Math.PI/2;
+  mult = 1; combo = 0; comboT = 0; bestBonus = 1;
   sling.visible = true; band.visible = true;
   updateLive(); spawnBack();
   $('#hint').textContent = 'Drag down to pull back, sideways to aim, then let go'; $('#hint').style.opacity = 1;
@@ -552,7 +597,7 @@ cv.addEventListener('pointermove', e => {
   if (phase === 'aim' && aim){
     const k = 0.32 * 600 / Math.min(innerWidth, innerHeight, 900) * 1.4;
     let px = (e.clientX - aim.sx)*k*.6, py = (e.clientY - aim.sy)*k;
-    py = Math.max(py, 0);
+    py = Math.max(py, 0); px = clamp(px, -py*1.1, py*1.1);
     const m = Math.hypot(px, py); if (m > MAXPULL){ px *= MAXPULL/m; py *= MAXPULL/m; }
     aim.px = px; aim.py = py;
   } else if (phase === 'roll' && steerDrag){
@@ -601,6 +646,7 @@ function step(dt){
         o.x += o.dir*o.spd*dt; if (o.x > WX + 60) o.x = -WX - 60; if (o.x < -WX - 60) o.x = WX + 60;
         placeObj(o);
       }
+      else if (o.t === 'coin' && o.slots){ o.a += dt*4; placeObj(o); }
       if (o.cool) o.cool = Math.max(0, o.cool - dt);
     }
   }
@@ -612,6 +658,8 @@ function step(dt){
       const acc = (240 + 70*L('steer'))*st*dt, nx = -rock.vy/spd, ny = rock.vx/spd;
       rock.vx += nx*acc; rock.vy += ny*acc;
       const s2 = Math.hypot(rock.vx, rock.vy); rock.vx *= spd/s2; rock.vy *= spd/s2;
+      const ang = Math.atan2(rock.vx, -rock.vy);
+      if (Math.abs(ang) > MAXANG){ const a = Math.sign(ang)*MAXANG; rock.vx = Math.sin(a)*spd; rock.vy = -Math.cos(a)*spd; }
     }
     const A = 22*Math.pow(.87, L('roll')), B = .09*Math.pow(.92, L('roll'));
     const ns = Math.max(0, spd - (A + B*spd)*dt);
@@ -620,7 +668,7 @@ function step(dt){
     rock.x += rock.vx*dt; rock.y += rock.vy*dt;
     if (rock.x - rock.r < -WX){ rock.x = -WX + rock.r; rock.vx = Math.abs(rock.vx)*.6; crunch(20); }
     if (rock.x + rock.r > WX){ rock.x = WX - rock.r; rock.vx = -Math.abs(rock.vx)*.6; crunch(20); }
-    if (rock.y + rock.r > BACK){ rock.y = BACK - rock.r; rock.vy = -Math.abs(rock.vy)*.6; }
+    if (rock.vy > 0) rock.vy = 0;
     // spin the rock the way it is rolling
     const mx = rock.x - ox, mz = rock.y - oy, ml = Math.hypot(mx, mz);
     if (ml > 0){ _v.set(mz/ml, 0, -mx/ml); _q.setFromAxisAngle(_v, ml/rock.r); rockMesh.quaternion.premultiply(_q); }
@@ -631,6 +679,14 @@ function step(dt){
       for (const o of c.objs){
         if (o.dead) continue;
         const dx = rock.x - o.x, dy = rock.y - o.y, d = Math.hypot(dx, dy);
+        if (o.t === 'coin'){
+          if (d < rock.r + 10){ o.dead = true; despawnObj(o); const got = Math.round(2*mult); runCoins += got; popup('+' + got, o.x, 18 + rock.r, o.y, false); tone(1200 + Math.random()*300, 1800, .12, .08, 'sine'); burst(o.x, o.y, 14, 4, ['#f2c46d','#ffe0a3'], 50, 2); }
+          continue;
+        }
+        if (o.t === 'gate'){
+          if (oy > o.y && rock.y <= o.y && Math.abs(rock.x - o.x) < (o.ww || o.w)/2 + rock.r*.4) useGate(o);
+          continue;
+        }
         if (o.t === 'pad'){
           if (d < rock.r + o.r && !o.cool){
             o.cool = 1.2; const push = 230*(1 + .16*L('boost'));
@@ -669,7 +725,9 @@ function step(dt){
     const dist = Math.max(0, -rock.y); maxDist = Math.max(maxDist, dist);
     const zi = zoneAt(dist);
     if (zi > lastZone){ lastZone = zi; toast('Now entering ' + ZONES[zi].name); }
-    if (Math.hypot(rock.vx, rock.vy) < 12){ stopT += dt; if (stopT > .8) endRun(); } else stopT = 0;
+    if (rock.vy > 0) rock.vy = 0;               // never roll backwards
+    if (-rock.vy < 15){ stopT += dt; if (stopT > .35) endRun(); } else stopT = 0;   // stopped going forward: run over
+    if (comboT > 0){ comboT -= dt; if (comboT <= 0) combo = 0; }
     updateLive();
     updateHud();
   }
@@ -682,7 +740,23 @@ function step(dt){
   shake = Math.max(0, shake - dt*25);
   PADTEX.offset.y -= dt*1.2;
 }
-function gain(v, x, y, r){ runCoins += v; runItems++; if (v >= 2) popup('+' + v, x, r*1.6 + 6, y, v >= 50); }
+function gain(v, x, y, r){
+  const before = comboMul(); combo++; comboT = 1.6;
+  const cm = comboMul(); if (cm > before) popup('Combo ×' + cm, rock.x, rock.r*2.6 + 10, rock.y, true);
+  const got = Math.round(v*mult*cm); runCoins += got; runItems++;
+  bestBonus = Math.max(bestBonus, mult*cm);
+  if (v >= 2) popup('+' + got, x, r*1.6 + 6, y, got >= 50);
+}
+function useGate(o){
+  for (const g of o.pair ? [o, o.pair] : [o]){ g.dead = true; if (g.mesh) g.mesh.visible = false; }
+  const k = o.kind; let msg;
+  if (k === 'x2' || k === 'x3'){ mult = Math.min(64, mult*(k === 'x2' ? 2 : 3)); msg = 'Coins ×' + mult; }
+  else if (k === 'grow'){ rock.area *= 1.5; rock.r = Math.sqrt(rock.area/Math.PI); msg = 'Bigger rock'; }
+  else { const sp = Math.hypot(rock.vx, rock.vy), ns = sp*1.4 + 150; rock.vx *= ns/sp; rock.vy *= ns/sp; msg = 'Speed up'; }
+  popup(msg, rock.x, rock.r*2.6 + 14, rock.y, true);
+  tone(500, 1000, .18, .15, 'triangle'); setTimeout(() => tone(750, 1500, .2, .12, 'triangle'), 90);
+  burst(o.x, o.y, 40, 30, [GATES[k].col, '#ffffff'], 120, 3);
+}
 function addShake(n){ if (S.shake) shake = Math.min(10, shake + n); }
 
 function endRun(){
@@ -697,6 +771,7 @@ function endRun(){
   $('#sItems').textContent = runItems.toLocaleString(); $('#sCoins').textContent = '+' + runCoins.toLocaleString();
   $('#endTitle').textContent = newSize || newDist ? 'New record' : 'Rolled to a stop';
   $('#endSub').textContent = newSize && newDist ? 'Your biggest and farthest roll yet.' : newSize ? 'Your biggest rock yet.' : newDist ? 'Your farthest roll yet.' : `You reached ${ZONES[lastZone].name}.`;
+  if (bestBonus > 1) $('#endSub').textContent += ` Top bonus ×${Math.round(bestBonus*10)/10}.`;
   setTimeout(() => { if (phase === 'over') showSheet('#endSheet'); }, 600);
   $('#status').textContent = 'Run over';
 }
@@ -775,6 +850,7 @@ function updateHud(){
   $('#cSize').textContent = fmtM(rock.r*2/10);
   $('#cDist').textContent = fmtDist(maxDist/10);
   $('#cEarn').textContent = runCoins.toLocaleString();
+  const bonus = mult*comboMul(); $('#chipMult').hidden = bonus <= 1; $('#cMult').textContent = '×' + (Math.round(bonus*10)/10);
   if (phase === 'roll') $('#status').textContent = ZONES[lastZone].name;
 }
 function showSheet(id){ hideSheets(); $(id).classList.add('show'); if (id === '#shopSheet') renderShop(); if (id === '#setSheet') renderSettings(); }
