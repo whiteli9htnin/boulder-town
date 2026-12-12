@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '2.6';
+const VERSION = '2.7';
 const REPO = 'whiteli9htnin/boulder-town';
 const $ = s => document.querySelector(s);
 
@@ -461,6 +461,7 @@ function updateLive(){
 }
 
 /* the rock: a lumpy, flat-shaded ball */
+const rockShade = [];
 function rockGeo(){
   const g = new THREE.IcosahedronGeometry(1, 4), pos = g.attributes.position, col = [];
   const R = rng(99), w = []; for (let i = 0; i < 8; i++) w.push([R()*6 - 3, R()*6 - 3, R()*6 - 3, R()*6.28]);
@@ -468,12 +469,52 @@ function rockGeo(){
     _v.fromBufferAttribute(pos, i).normalize();
     let n = 0; for (const q of w) n += Math.sin(_v.x*q[0] + _v.y*q[1] + _v.z*q[2] + q[3]);
     const k = 1 + n*.018; _v.multiplyScalar(k); pos.setXYZ(i, _v.x, _v.y, _v.z);
-    const sh = .12 + n*.012 + (R() - .5)*.03; col.push(sh*1.04, sh*.98, sh*.9);
+    const sh = .12 + n*.012 + (R() - .5)*.03; rockShade.push(sh); col.push(sh*1.04, sh*.98, sh*.9);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
 }
 const rockMesh = new THREE.Mesh(rockGeo(), new THREE.MeshStandardMaterial({vertexColors:true, roughness:.95, flatShading:true}));
 rockMesh.castShadow = true; rockMesh.receiveShadow = true; scene.add(rockMesh);
+
+/* the boulder's look follows your best upgrade tier: plain stone, then crystals that change with each tier */
+const LOOKS = [
+  {name:'Stone',          tint:[1.04, .98, .9],  bright:1,   gem:null},
+  {name:'Emerald',        tint:[.92, 1.08, .9],  bright:1.05, gem:'#3fd17f', n:16, size:.27},
+  {name:'Sapphire',       tint:[.86, .96, 1.16], bright:1.05, gem:'#4aa8ff', n:20, size:.24},
+  {name:'Amethyst',       tint:[1.02, .88, 1.14], bright:.95, gem:'#b06bff', n:26, size:.28, spike:true},
+  {name:'Molten',         tint:[.95, .8, .76],   bright:.4,  gem:'#ff5a1f', n:30, size:.26, lava:true},
+  {name:'Master',         tint:[2.6, 1.9, .7],   bright:1.6, gem:'#f2c46d', n:34, size:.27, spike:true, master:true},
+];
+const rockTier = () => UPS.every(u => S.up[u.k] >= TOP) ? 5 : Math.max(...UPS.map(u => tierOf(S.up[u.k])));
+const gemGeo = new THREE.OctahedronGeometry(1, 0);
+let lookNow = -1, gems = null, gemMats = [];
+function applyRockLook(force){
+  const t = rockTier(); if (t === lookNow && !force) return false; lookNow = t;
+  const L0 = LOOKS[t], col = rockMesh.geometry.attributes.color;
+  for (let i = 0; i < col.count; i++){ const sh = rockShade[i]*L0.bright; col.setXYZ(i, sh*L0.tint[0], sh*L0.tint[1], sh*L0.tint[2]); }
+  col.needsUpdate = true;
+  rockMesh.material.emissive.set(L0.lava ? '#120300' : '#000000');
+  rockMesh.material.roughness = L0.master ? .35 : t >= 3 ? .7 : .95; rockMesh.material.metalness = L0.master ? .55 : 0;
+  if (gems){ rockMesh.remove(gems); gemMats.forEach(m => m.dispose()); gems = null; gemMats = []; }
+  if (!L0.gem) return true;
+  gems = new THREE.Group(); rockMesh.add(gems);
+  const R = rng(4242 + t), cols = L0.master ? LOOKS.slice(1, 5).map(l => l.gem).concat(L0.gem) : [L0.gem];
+  gemMats = cols.map(c => L0.lava ? new THREE.MeshBasicMaterial({color:c})
+    : new THREE.MeshStandardMaterial({color:c, emissive:c, emissiveIntensity:.35, roughness:.2, metalness:.15, flatShading:true}));
+  for (let i = 0; i < L0.n; i++){
+    // a point spread evenly over the sphere, with the crystal pointing outward
+    const y = 1 - 2*(i + .5)/L0.n, rr = Math.sqrt(1 - y*y), a = i*2.39996 + R()*.4;
+    const nrm = new THREE.Vector3(Math.cos(a)*rr, y, Math.sin(a)*rr).normalize();
+    const g = new THREE.Mesh(gemGeo, gemMats[i % gemMats.length]);
+    const sz = L0.size*(.6 + R()*.6);
+    g.scale.set(sz*.45, sz*(L0.spike ? 1.6 : 1.05), sz*.45);
+    g.quaternion.setFromUnitVectors(_v.set(0, 1, 0), nrm);
+    g.position.copy(nrm).multiplyScalar(.98 + sz*.15);
+    g.castShadow = true; gems.add(g);
+  }
+  return true;
+}
+applyRockLook(true);
 
 /* slingshot */
 const sling = new THREE.Group(); scene.add(sling);
@@ -769,6 +810,7 @@ function render(dt){
   let rx = rock.x, rz = rock.y;
   if (phase === 'aim' && aim){ rx = aim.px; rz = aim.py; }
   const gh = phase === 'aim' ? 0 : H(rx, rz), wp = phase === 'roll' && inPond(rx, rz);
+  if (lookNow >= 4){ const k = .5 + .5*Math.sin(performance.now()*.004); if (lookNow === 4) rockMesh.material.emissive.setRGB(.035 + .05*k, .006 + .008*k, 0); else gemMats.forEach(m => m.emissiveIntensity = .3 + .35*k); }
   rockMesh.position.set(rx, r + gh - (wp ? Math.min(r*.5, 14) : 0), rz); rockMesh.scale.setScalar(r);
 
   // slingshot bands and aim dots
@@ -865,6 +907,7 @@ function renderShop(){
       const nt = S.up[u.k]/MAXLV; toast(nt >= TIERS ? u.name + ' mastered' : u.name + ' reached Tier ' + TIER[nt].name);
       tone(500, 1000, .2, .15, 'triangle'); setTimeout(() => tone(750, 1500, .25, .13, 'triangle'), 110); setTimeout(() => tone(1000, 2000, .3, .11, 'triangle'), 220);
       const r = $('#ups').querySelector(`[data-k="${u.k}"]`).closest('.row'); r.classList.add('up');
+      if (applyRockLook()) setTimeout(() => toast(lookNow === 5 ? 'Your boulder turned to gold' : lookNow === 4 ? 'Your boulder turned molten' : `Your boulder grew ${LOOKS[lookNow].name.toLowerCase()} crystals`), 1300);
     } else tone(500, 1000, .15, .12);
     if (u.k === 'start' && phase === 'aim'){ rock.r = 10 + 2*L('start'); rock.area = Math.PI*rock.r*rock.r; }
   });
@@ -883,7 +926,7 @@ $('#setClose').onclick = () => { hideSheets(); if (phase === 'over') newRun(); }
 $('#sndSw').onclick = () => { S.sound = !S.sound; save(); renderSettings(); };
 $('#shkSw').onclick = () => { S.shake = !S.shake; save(); renderSettings(); };
 $('#shdSw').onclick = () => { S.shadows = !S.shadows; save(); applyShadows(); renderSettings(); };
-$('#reset').onclick = () => { if (confirm('Clear all coins, upgrades and records? This cannot be undone.')){ const k = S.sound; S = JSON.parse(JSON.stringify(DEF)); S.sound = k; save(); renderSettings(); newRun(); toast('Progress cleared'); } };
+$('#reset').onclick = () => { if (confirm('Clear all coins, upgrades and records? This cannot be undone.')){ const k = S.sound; S = JSON.parse(JSON.stringify(DEF)); S.sound = k; save(); applyRockLook(); renderSettings(); newRun(); toast('Progress cleared'); } };
 let tt; function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2000); }
 
 /* ---------- self-update from GitHub releases ---------- */
