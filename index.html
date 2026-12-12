@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#06070a">
+<title>Boulder Town</title>
+<style>
+:root{
+  --bg:#06070a;--text:#f2f4f7;--mute:#8d939d;--acc:#f2c46d;--acc2:#ffe0a3;--ok:#4cd98a;--bad:#ff6b6b;
+  --line:rgba(255,255,255,.09);--r:22px;--ease:cubic-bezier(.2,.8,.2,1);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg)}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
+body{color:var(--text);font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.glass{background:linear-gradient(180deg,rgba(18,20,26,.55),rgba(18,20,26,.35));-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);border:1px solid rgba(255,255,255,.11);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),inset 0 -1px 1px rgba(255,255,255,.04),0 12px 32px rgba(0,0,0,.3)}
+.top{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));max-width:640px;margin:0 auto;border-radius:24px;padding:10px 10px 10px 16px;display:flex;align-items:center;gap:10px;z-index:5}
+.top .grow{flex:1;min-width:0}
+.top b{font-size:17px;font-weight:650;display:block}
+.top .st{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.coins{display:flex;align-items:center;gap:6px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--acc2);padding:6px 12px;border-radius:999px;background:rgba(242,196,109,.12);border:1px solid rgba(242,196,109,.3)}
+.ib{width:40px;height:40px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--text);display:grid;place-items:center;cursor:pointer;transition:transform .14s var(--ease)}
+.ib:active,button:active{transform:scale(.96)}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.chips{position:fixed;left:0;right:0;top:calc(72px + env(safe-area-inset-top));display:flex;justify-content:center;gap:6px;z-index:4;pointer-events:none;transition:opacity .3s var(--ease)}
+.chip{padding:5px 11px;border-radius:999px;font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--text)}
+.chip span{color:var(--mute);margin-right:4px}
+.hint{position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:10px 18px;border-radius:999px;font-size:13px;z-index:4;white-space:nowrap;pointer-events:none;transition:opacity .3s var(--ease)}
+.sheet{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(6,7,10,.35);opacity:0;pointer-events:none;transition:opacity .3s var(--ease)}
+.sheet.show{opacity:1;pointer-events:auto}
+.card{width:min(420px,100%);max-height:calc(100% - 20px);overflow:auto;border-radius:28px;padding:20px;transform:translateY(10px);transition:transform .34s var(--ease)}
+.sheet.show .card{transform:none}
+h1{font-size:28px;font-weight:650;letter-spacing:-.02em;margin:0 0 4px}
+h2{font-size:14px;font-weight:600;color:var(--mute);margin:18px 0 8px}
+.mute{color:var(--mute);font-size:13px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0}
+.stat{background:rgba(255,255,255,.045);border-radius:18px;padding:12px 14px}
+.stat b{display:block;font-size:22px;font-weight:650;font-variant-numeric:tabular-nums}
+.stat i{font-style:normal;color:var(--mute);font-size:12px}
+.stat.new b{color:var(--acc)}
+.btns{display:flex;gap:10px;margin-top:6px}
+button{font:inherit;cursor:pointer;border-radius:16px;padding:13px 16px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--text);font-weight:600;transition:transform .14s var(--ease),opacity .2s}
+button.primary{background:var(--acc);color:#2b1d02;border-color:transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 8px 22px rgba(242,196,109,.25)}
+button:disabled{opacity:.4;cursor:default}
+.btns button{flex:1}
+.row{display:flex;align-items:center;gap:12px;background:rgba(255,255,255,.04);border-radius:16px;padding:12px 12px 12px 14px;margin-bottom:6px}
+.row .grow{flex:1;min-width:0}
+.row b{font-weight:500}
+.lv{display:flex;gap:3px;margin-top:6px}
+.lv i{width:10px;height:4px;border-radius:2px;background:rgba(255,255,255,.12)}
+.lv i.on{background:var(--acc)}
+.row button{padding:9px 12px;min-width:84px;font-variant-numeric:tabular-nums}
+.head{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.head h1{flex:1;font-size:22px;margin:0}
+.sw{width:54px;height:32px;border-radius:999px;background:rgba(255,255,255,.14);position:relative;cursor:pointer;transition:background .3s var(--ease);flex:none;border:none;padding:0}
+.sw:after{content:"";position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .34s var(--ease)}
+.sw.on{background:var(--acc);box-shadow:0 0 16px rgba(242,196,109,.4)}
+.sw.on:after{transform:translateX(22px)}
+.upd{background:rgba(242,196,109,.12);border:1px solid rgba(242,196,109,.45);border-radius:18px;padding:12px 14px;display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.upd .grow{flex:1}
+.upd b{color:var(--acc2)}
+.toast{position:fixed;left:50%;top:calc(120px + env(safe-area-inset-top));transform:translate(-50%,14px);padding:10px 18px;border-radius:999px;font-weight:600;opacity:0;transition:opacity .35s var(--ease),transform .35s var(--ease);z-index:20;pointer-events:none}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="top glass">
+  <div class="grow"><b>Boulder Town</b><div class="st" id="status">Pull back the slingshot</div></div>
+  <div class="coins"><svg class="i" viewBox="0 0 24 24" style="width:18px;height:18px"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4"/></svg><span id="coins">0</span></div>
+  <button class="ib" id="shopBtn" aria-label="Upgrades"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+  <button class="ib" id="setBtn" aria-label="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</div>
+
+<div class="chips" id="chips" style="opacity:0">
+  <div class="chip glass"><span>Size</span><b id="cSize">0</b></div>
+  <div class="chip glass"><span>Distance</span><b id="cDist">0</b></div>
+  <div class="chip glass"><span>Earned</span><b id="cEarn">0</b></div>
+</div>
+<div class="hint glass" id="hint">Drag back from the rock, then let go</div>
+
+<div class="sheet" id="endSheet"><div class="card glass">
+  <div class="upd" id="updEnd" hidden><div class="grow"><b>Update available</b><div class="mute updTxt"></div></div><button class="primary updGo">Update</button></div>
+  <h1 id="endTitle">Rolled to a stop</h1>
+  <div class="mute" id="endSub">Here's what you flattened.</div>
+  <div class="stats">
+    <div class="stat" id="sSize"><b></b><i>Final size</i></div>
+    <div class="stat" id="sDist"><b></b><i>Distance</i></div>
+    <div class="stat"><b id="sItems"></b><i>Things smashed</i></div>
+    <div class="stat"><b id="sCoins"></b><i>Coins earned</i></div>
+  </div>
+  <div class="btns"><button id="endShop">Upgrades</button><button class="primary" id="again">Roll again</button></div>
+</div></div>
+
+<div class="sheet" id="shopSheet"><div class="card glass">
+  <div class="head"><h1>Upgrades</h1><div class="coins"><span id="shopCoins">0</span></div><button class="ib" id="shopClose" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="mute" style="margin-bottom:12px">Spend coins from your runs to roll farther and grow bigger.</div>
+  <div id="ups"></div>
+</div></div>
+
+<div class="sheet" id="setSheet"><div class="card glass">
+  <div class="head"><h1>Settings</h1><button class="ib" id="setClose" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="upd" id="updSet" hidden><div class="grow"><b>Update available</b><div class="mute updTxt"></div></div><button class="primary updGo">Update</button></div>
+  <div class="row"><div class="grow"><b>Sound</b></div><button class="sw" id="sndSw" aria-label="Sound"></button></div>
+  <div class="row"><div class="grow"><b>Shake on big hits</b></div><button class="sw" id="shkSw" aria-label="Shake"></button></div>
+  <h2>Records</h2>
+  <div class="row"><div class="grow mute" id="records"></div></div>
+  <h2>App</h2>
+  <div class="row"><div class="grow"><b id="verNow"></b><div class="mute" id="verMsg">Updates come from GitHub automatically.</div></div><button id="verCheck">Check now</button></div>
+  <div class="row"><div class="grow"><b>Start over</b><div class="mute">Clears coins, upgrades and records.</div></div><button id="reset">Reset</button></div>
+</div></div>
+
+<div class="toast glass" id="toast"></div>
+
+<script>
+'use strict';
+const VERSION = '1.0';
+const REPO = 'whiteli9htnin/boulder-town';
+const $ = s => document.querySelector(s);
+
+/* ---------- saved progress ---------- */
+const KEY = 'boulderTown';
+const DEF = {coins:0, up:{power:0,roll:0,start:0,gather:0,steer:0,boost:0}, best:{size:0,dist:0,coins:0}, sound:true, shake:true, runs:0};
+let S;
+try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}')); S.up = Object.assign({}, DEF.up, S.up); S.best = Object.assign({}, DEF.best, S.best); } catch(e){ S = JSON.parse(JSON.stringify(DEF)); }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} };
+
+const UPS = [
+  {k:'power',  name:'Slingshot',    desc:'Launch faster',                 base:25},
+  {k:'roll',   name:'Smooth roll',  desc:'Keep your speed longer',        base:35},
+  {k:'start',  name:'Bigger start', desc:'Begin each run as a bigger rock', base:45},
+  {k:'gather', name:'Gather',       desc:'Grow more from everything you flatten', base:40},
+  {k:'steer',  name:'Steering',     desc:'Turn harder while rolling',     base:20},
+  {k:'boost',  name:'Speed pads',   desc:'Gold pads push you harder',     base:30},
+];
+const MAXLV = 12;
+const cost = u => Math.round(u.base * .6 * Math.pow(1.5, S.up[u.k]));
+const L = k => S.up[k];
+
+/* ---------- canvas ---------- */
+const cv = $('#c'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+function resize(){ DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W*DPR; cv.height = H*DPR; }
+addEventListener('resize', resize); resize();
+
+/* ---------- random ---------- */
+function rng(seed){ let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const pick = (R, arr) => arr[Math.floor(R()*arr.length)];
+const clamp = (v,a,b) => v < a ? a : v > b ? b : v;
+
+/* ---------- world things ---------- */
+// r = collision radius, v = coins
+const T = {
+  flower:{r:3,v:1}, cone:{r:4,v:1}, person:{r:5,v:3,walk:60}, dog:{r:4,v:2,walk:80}, chicken:{r:3.5,v:2,walk:50},
+  mailbox:{r:5,v:2}, hydrant:{r:5,v:2}, bin:{r:6,v:2}, bush:{r:9,v:4}, fence:{r:7,v:3}, hay:{r:10,v:5}, bench:{r:9,v:4},
+  cow:{r:12,v:9,walk:30}, tree:{r:15,v:10}, car:{r:18,v:16,drive:1}, shed:{r:24,v:22}, truck:{r:27,v:30,drive:1}, silo:{r:22,v:20},
+  house:{r:46,v:65}, barn:{r:58,v:85}, shop:{r:64,v:110}, apartment:{r:95,v:220}, tower:{r:140,v:450},
+  pad:{r:22,v:0,pad:1}
+};
+const ZONES = [
+  {name:'Farmland', from:0,     ground:'#5b8a3a', ground2:'#527f33'},
+  {name:'Suburbs',  from:2000,  ground:'#4e8139', ground2:'#467534'},
+  {name:'Town',     from:5500,  ground:'#6f7468', ground2:'#666b60'},
+  {name:'The City', from:10000, ground:'#5a5e63', ground2:'#52565b'},
+];
+const zoneAt = d => { let z = 0; for (let i = 0; i < ZONES.length; i++) if (d >= ZONES[i].from) z = i; return z; };
+const CH = 600, WX = 1200, BACK = 160;
+
+const SHIRTS = ['#e05a5a','#4f8fe0','#f2c46d','#5ec27a','#b07ae0','#ff9f5a','#e8e8e8','#3a3f4a'];
+const SKIN = ['#f1c9a5','#d9a27a','#a8714d','#6e4a32'];
+const CARS = ['#d94a4a','#3f7fd9','#e8e8e8','#2c2f36','#f2b83b','#4bb07a','#9aa2ad'];
+const ROOFS = ['#a4553f','#7a4a3a','#3f5a74','#6d7177','#8a6a4a','#5a6b4a'];
+
+let chunks = [], runSeed = 1;
+function add(c, t, x, y, extra){
+  const o = Object.assign({t, x, y, r:T[t].r, a:0, dead:false, ph:Math.random()*6.28}, extra || {});
+  if (o.x - o.r < -WX || o.x + o.r > WX) return null;
+  c.objs.push(o); return o;
+}
+function clearOf(c, x, y, r){ for (const o of c.objs) if (!o.t.startsWith('pad') && Math.hypot(o.x-x, o.y-y) < o.r + r) return false; return true; }
+
+function gen(ci){
+  const R = rng(runSeed * 7919 + ci * 104729);
+  const top = -(ci+1)*CH, bot = -ci*CH, d = ci*CH, zi = zoneAt(d);
+  const c = {ci, top, bot, zi, road:null, objs:[], decor:[]};
+  for (let i = 0; i < 40; i++) c.decor.push([ -WX + R()*WX*2, top + R()*CH, 2 + R()*5, R() < .5 ? 0 : 1 ]);
+  const rx = () => -WX + 30 + R()*(WX*2-60), ry = () => top + 20 + R()*(CH-40);
+  const scatter = (t, n, ex) => { for (let i = 0; i < n; i++){ const x = rx(), y = ry(); if (ci === 0 && y > -220 && Math.abs(x) < 160) continue; if (clearOf(c, x, y, T[t].r)) add(c, t, x, y, ex ? ex(R) : {a:R()*6.28}); } };
+  const fenceLine = (x1, x2, y) => { for (let x = x1; x <= x2; x += 13) add(c, 'fence', x, y, {a:0}); };
+  const fenceCol = (x, y1, y2) => { for (let y = y1; y <= y2; y += 13) add(c, 'fence', x, y, {a:Math.PI/2}); };
+  const person = R => ({shirt:pick(R, SHIRTS), skin:pick(R, SKIN), a:R()*6.28});
+
+  if (ci === 0){
+    // start yard: easy small stuff to warm up on
+    fenceLine(-260, 260, -330);
+    scatter('flower', 40, R => ({col:pick(R, ['#ff7aa8','#ffd166','#c084fc','#fff'])}));
+    scatter('cone', 8); scatter('chicken', 10); scatter('person', 6, person); scatter('bush', 8); scatter('hay', 4);
+  } else if (zi === 0){
+    // farmland: pastures, fences, cows, barns
+    if (R() < .7){ const y = ry(), x1 = -WX + 60 + R()*600, x2 = x1 + 300 + R()*900; fenceLine(x1, Math.min(x2, WX-40), y); }
+    if (R() < .4){ const x = rx(); fenceCol(x, top + 60, top + 60 + R()*400); }
+    if (R() < .45){ const x = rx(), y = ry(); if (clearOf(c, x, y, 60)) add(c, 'barn', x, y, {roof:'#a83a32', a:R() < .5 ? 0 : Math.PI/2}); }
+    if (R() < .4) scatter('silo', 1);
+    if (R() < .5) scatter('shed', 1, R => ({roof:pick(R, ROOFS), a:R()*0.4-0.2}));
+    scatter('cow', 3 + R()*6|0); scatter('chicken', 4 + R()*6|0); scatter('hay', 2 + R()*5|0);
+    scatter('tree', 5 + R()*8|0); scatter('bush', 6 + R()*6|0);
+    scatter('flower', 30, R => ({col:pick(R, ['#ff7aa8','#ffd166','#c084fc','#fff'])}));
+    scatter('person', 2 + R()*3|0, person); scatter('dog', R()*2|0);
+    if (d > 1200 && R() < .5) scatter('house', 1, R => ({roof:pick(R, ROOFS), wall:'#d8d0c0', a:0}));
+  } else {
+    // a street across the middle with buildings on both sides
+    const ry0 = top + CH/2; c.road = ry0;
+    const big = zi === 1 ? ['house','house','house','shed'] : zi === 2 ? ['house','shop','shop','house','apartment'] : ['apartment','tower','shop','apartment','tower'];
+    for (const side of [-1, 1]){
+      let x = -WX + 40;
+      while (x < WX - 40){
+        const t = pick(R, big), r = T[t].r;
+        const w = r*2 + 30 + R()*50;
+        const cx = x + w/2, cy = ry0 + side*(70 + r);
+        if (R() < .62) add(c, t, cx, cy, {roof:pick(R, ROOFS), a:0, side});
+        if (t === 'house'){
+          if (R() < .6) for (let fx = cx - r; fx <= cx + r; fx += 13) add(c, 'fence', fx, ry0 + side*58, {a:0});
+          add(c, 'mailbox', cx + r*0.8, ry0 + side*50);
+          if (R() < .7) add(c, 'tree', cx - r - 8, cy + side*(r*0.6), {});
+        } else {
+          if (R() < .5) add(c, 'bench', cx, ry0 + side*54, {a:0});
+          if (R() < .5) add(c, pick(R, ['hydrant','bin']), cx + r*0.7, ry0 + side*52);
+        }
+        x += w + 20 + R()*60;
+      }
+    }
+    const lanes = [ry0 - 18, ry0 + 18];
+    const nCars = (zi === 1 ? 3 : zi === 2 ? 5 : 7) + (R()*3|0);
+    for (let i = 0; i < nCars; i++){
+      const lane = i % 2, t = R() < (zi === 1 ? .15 : .35) ? 'truck' : 'car';
+      add(c, t, rx(), lanes[lane], {col:pick(R, CARS), dir:lane ? 1 : -1, spd:70 + R()*90, a:lane ? 0 : Math.PI});
+    }
+    scatter('person', (zi === 1 ? 4 : 8) + R()*5|0, person); scatter('dog', 1 + R()*2|0);
+    scatter('cone', zi > 1 ? 6 : 2); scatter('bin', 3);
+    scatter('flower', zi === 1 ? 25 : 8, R => ({col:pick(R, ['#ff7aa8','#ffd166','#c084fc','#fff'])}));
+    scatter('bush', zi === 1 ? 6 : 3); scatter('tree', zi === 1 ? 4 : 2);
+  }
+  // speed pads
+  const pads = ci === 0 ? 0 : 1 + (R() < .35 ? 1 : 0);
+  for (let i = 0; i < pads; i++){ const x = -WX*0.7 + R()*WX*1.4, y = ry(); c.objs.unshift({t:'pad', x, y, r:22, a:-Math.PI/2 + (R()-.5)*0.6, dead:false, cool:0}); }
+  // draw small things first, big buildings last
+  c.objs.sort((a, b) => (a.t === 'pad' ? -1 : a.r) - (b.t === 'pad' ? -1 : b.r));
+  return c;
+}
+function chunkAt(ci){ while (chunks.length <= ci) chunks.push(gen(chunks.length)); return chunks[ci]; }
+
+/* ---------- game state ---------- */
+const rock = {x:0, y:0, vx:0, vy:0, r:10, area:0, spots:[]};
+let phase = 'aim', cam = {x:0, y:-150, z:1}, shake = 0, stopT = 0, runCoins = 0, runItems = 0, maxDist = 0, lastZone = 0;
+let parts = [], pops = [], aim = null, steer = 0, keys = {};
+
+function makeSpots(){
+  rock.spots = [];
+  const R = rng(runSeed);
+  for (let i = 0; i < 26; i++){
+    const u = R()*2 - 1, th = R()*6.283, s = Math.sqrt(1 - u*u);
+    rock.spots.push({p:[s*Math.cos(th), s*Math.sin(th), u], s:i < 9 ? .14 + R()*.12 : .04 + R()*.05, dark:i < 9 || R() < .5});
+  }
+}
+function newRun(){
+  runSeed = (Math.random()*1e9)|0; chunks = [];
+  rock.x = 0; rock.y = 0; rock.vx = rock.vy = 0;
+  rock.r = 10 + 2*L('start'); rock.area = Math.PI*rock.r*rock.r;
+  makeSpots();
+  phase = 'aim'; stopT = 0; runCoins = 0; runItems = 0; maxDist = 0; lastZone = 0; parts = []; pops = []; aim = null;
+  cam.x = 0; cam.y = -150;
+  for (let i = 0; i < 3; i++) chunkAt(i);
+  $('#hint').textContent = 'Drag back from the rock, then let go'; $('#hint').style.opacity = 1;
+  $('#chips').style.opacity = 0; $('#status').textContent = 'Pull back the slingshot';
+  hideSheets(); updateHud();
+}
+
+/* ---------- sound ---------- */
+let AC = null;
+function audio(){ if (!AC){ try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){} } if (AC && AC.state === 'suspended') AC.resume(); return AC; }
+let lastCrunch = 0;
+function noise(dur, freq, vol){
+  if (!S.sound) return; const a = audio(); if (!a) return;
+  const n = a.createBufferSource(), b = a.createBuffer(1, Math.max(1, a.sampleRate*dur|0), a.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/d.length, 2);
+  n.buffer = b; const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq;
+  const g = a.createGain(); g.gain.value = vol; n.connect(f); f.connect(g); g.connect(a.destination); n.start();
+}
+function tone(f1, f2, dur, vol, type){
+  if (!S.sound) return; const a = audio(); if (!a) return;
+  const o = a.createOscillator(), g = a.createGain(); o.type = type || 'sine';
+  o.frequency.setValueAtTime(f1, a.currentTime); o.frequency.exponentialRampToValueAtTime(f2, a.currentTime + dur);
+  g.gain.setValueAtTime(vol, a.currentTime); g.gain.exponentialRampToValueAtTime(.001, a.currentTime + dur);
+  o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + dur);
+}
+const crunch = r => { const t = performance.now(); if (t - lastCrunch < 35) return; lastCrunch = t; noise(.08 + r*.004, 2400 - Math.min(1900, r*40), .18 + Math.min(.3, r*.006)); };
+
+/* ---------- input ---------- */
+const toWorld = (sx, sy) => [(sx - W/2)/cam.z + cam.x, (sy - H/2)/cam.z + cam.y];
+cv.addEventListener('pointerdown', e => {
+  audio();
+  cv.setPointerCapture(e.pointerId);
+  if (phase === 'aim') aim = {sx:e.clientX, sy:e.clientY, px:0, py:0};
+  else if (phase === 'roll') steerDrag = {x:e.clientX};
+});
+let steerDrag = null;
+cv.addEventListener('pointermove', e => {
+  if (phase === 'aim' && aim){
+    let px = (e.clientX - aim.sx)/cam.z, py = (e.clientY - aim.sy)/cam.z;
+    const m = Math.hypot(px, py), max = 120;
+    if (m > max){ px *= max/m; py *= max/m; }
+    aim.px = px; aim.py = py;
+  } else if (phase === 'roll' && steerDrag){
+    steer = clamp((e.clientX - steerDrag.x) / (Math.min(W, 500)*0.25), -1, 1);
+  }
+});
+function endPointer(){
+  if (phase === 'aim' && aim){
+    const m = Math.hypot(aim.px, aim.py), pow = m/120;
+    if (pow > .15){
+      const v0 = 640*(1 + .14*L('power'))*pow;
+      rock.vx = -aim.px/m*v0; rock.vy = -aim.py/m*v0;
+      rock.x = aim.px; rock.y = aim.py;
+      phase = 'roll';
+      tone(220, 70, .35, .25, 'triangle'); noise(.15, 900, .2);
+      $('#hint').textContent = 'Drag left or right to steer'; setTimeout(() => { if (phase === 'roll') $('#hint').style.opacity = 0; }, 2600);
+      $('#chips').style.opacity = 1;
+    }
+    aim = null;
+  }
+  steerDrag = null; steer = 0;
+}
+cv.addEventListener('pointerup', endPointer); cv.addEventListener('pointercancel', endPointer);
+addEventListener('keydown', e => { keys[e.key] = true; if (e.key === ' ' && phase === 'over') newRun(); });
+addEventListener('keyup', e => { keys[e.key] = false; });
+
+/* ---------- update ---------- */
+function burst(x, y, n, cols, sp, size){
+  for (let i = 0; i < n; i++){ const a = Math.random()*6.283, s = sp*(.3 + Math.random()); parts.push({x, y, vx:Math.cos(a)*s, vy:Math.sin(a)*s, life:.5 + Math.random()*.5, t:0, c:pick(Math.random, cols), s:size*(.5 + Math.random())}); }
+}
+const COLS = o => o.t === 'house' || o.t === 'shed' ? [o.roof, '#d8d0c0', '#8a7a6a'] : o.t === 'barn' ? ['#a83a32','#7a2a24','#e8e0d0'] :
+  o.t === 'tree' || o.t === 'bush' ? ['#3f7a34','#2f6328','#6b4a2a'] : o.t === 'car' || o.t === 'truck' ? [o.col, '#2a2d33', '#bcd3e8'] :
+  o.t === 'fence' ? ['#9a6b40','#7a5230'] : o.t === 'person' ? [o.shirt, o.skin] : o.t === 'cow' ? ['#f2f2f2','#2a2a2a'] :
+  o.t === 'hay' ? ['#e0b84a','#c49a30'] : o.t === 'flower' ? [o.col, '#5ec27a'] : ['#8d939d','#c8ccd2','#5a5e66'];
+
+function rotSpots(dx, dy, ang){
+  // roll the rock's surface: axis = up x direction
+  const m = Math.hypot(dx, dy); if (!m) return;
+  const kx = -dy/m, ky = dx/m, c = Math.cos(ang), s = Math.sin(ang);
+  for (const sp of rock.spots){
+    const [px, py, pz] = sp.p, kd = kx*px + ky*py;
+    // Rodrigues with k = (kx,ky,0)
+    const cx = ky*pz, cy = -kx*pz, cz = kx*py - ky*px;
+    sp.p = [px*c + cx*s + kx*kd*(1-c), py*c + cy*s + ky*kd*(1-c), pz*c + cz*s];
+  }
+}
+
+function step(dt){
+  // movers near the camera
+  const viewH = H/cam.z, lo = Math.max(0, Math.floor((-cam.y - viewH)/CH)), hi = Math.floor((-cam.y + viewH)/CH) + 1;
+  for (let ci = lo; ci <= hi; ci++){
+    const c = chunkAt(ci);
+    for (const o of c.objs){
+      if (o.dead) continue;
+      const tt = T[o.t];
+      if (tt.walk){
+        const dx = o.x - rock.x, dy = o.y - rock.y, dd = Math.hypot(dx, dy);
+        let sp = tt.walk*0.35;
+        if (phase === 'roll' && dd < 150 + rock.r*4 && o.r < rock.r*1.5){ o.a = Math.atan2(dy, dx) + Math.sin(o.ph)*0.4; sp = tt.walk*1.6; o.run = true; }
+        else { o.run = false; o.a += (Math.random() - .5)*dt*2; }
+        o.ph += dt*(o.run ? 14 : 5);
+        o.x = clamp(o.x + Math.cos(o.a)*sp*dt, -WX + 10, WX - 10); o.y = clamp(o.y + Math.sin(o.a)*sp*dt, c.top, c.bot);
+      } else if (tt.drive){
+        o.x += o.dir*o.spd*dt; if (o.x > WX + 60) o.x = -WX - 60; if (o.x < -WX - 60) o.x = WX + 60;
+      }
+      if (o.cool) o.cool = Math.max(0, o.cool - dt);
+    }
+  }
+
+  if (phase === 'roll'){
+    let spd = Math.hypot(rock.vx, rock.vy);
+    // steering turns the rock without adding speed
+    let st = steer; if (keys.ArrowLeft || keys.a) st = -1; if (keys.ArrowRight || keys.d) st = 1;
+    if (st && spd > 5){
+      const acc = (240 + 70*L('steer'))*st*dt, nx = -rock.vy/spd, ny = rock.vx/spd;
+      rock.vx += nx*acc*-1*-1; rock.vy += ny*acc;
+      const s2 = Math.hypot(rock.vx, rock.vy); rock.vx *= spd/s2; rock.vy *= spd/s2;
+    }
+    const A = 22*Math.pow(.87, L('roll')), B = .09*Math.pow(.92, L('roll'));
+    const ns = Math.max(0, spd - (A + B*spd)*dt);
+    if (spd > 0){ rock.vx *= ns/spd; rock.vy *= ns/spd; }
+    spd = ns;
+    const ox = rock.x, oy = rock.y;
+    rock.x += rock.vx*dt; rock.y += rock.vy*dt;
+    if (rock.x - rock.r < -WX){ rock.x = -WX + rock.r; rock.vx = Math.abs(rock.vx)*.6; crunch(20); }
+    if (rock.x + rock.r > WX){ rock.x = WX - rock.r; rock.vx = -Math.abs(rock.vx)*.6; crunch(20); }
+    if (rock.y + rock.r > BACK){ rock.y = BACK - rock.r; rock.vy = -Math.abs(rock.vy)*.6; }
+    rotSpots(rock.x - ox, rock.y - oy, Math.hypot(rock.x - ox, rock.y - oy)/rock.r);
+
+    // collisions
+    const c0 = Math.max(0, Math.floor((-rock.y - rock.r - 160)/CH)), c1 = Math.floor((-rock.y + rock.r + 160)/CH);
+    for (let ci = c0; ci <= c1; ci++){
+      const c = chunkAt(ci);
+      for (const o of c.objs){
+        if (o.dead) continue;
+        const dx = rock.x - o.x, dy = rock.y - o.y, d = Math.hypot(dx, dy);
+        if (o.t === 'pad'){
+          if (d < rock.r + o.r && !o.cool){
+            o.cool = 1.2; const push = 230*(1 + .16*L('boost'));
+            rock.vx += Math.cos(o.a)*push; rock.vy += Math.sin(o.a)*push;
+            tone(300, 900, .25, .15, 'sine'); burst(o.x, o.y, 14, ['#f2c46d','#ffe0a3'], 160, 3);
+          }
+          continue;
+        }
+        const reach = rock.r + o.r*.85;
+        if (d >= reach) continue;
+        if (rock.r >= o.r*.92){
+          // flatten it and grow
+          o.dead = true;
+          const m = Math.PI*o.r*o.r, M = rock.r**3;
+          rock.area += m*(.14 + .03*L('gather'));
+          rock.r = Math.sqrt(rock.area/Math.PI);
+          const k = M/(M + o.r**3*.3); rock.vx *= k; rock.vy *= k;
+          gain(o, T[o.t].v, o.x, o.y);
+          burst(o.x, o.y, 4 + Math.min(20, o.r), COLS(o), 60 + o.r*4, Math.max(1.5, o.r*.25));
+          crunch(o.r);
+          if (o.r > 30) addShake(o.r*.2);
+        } else {
+          const nx = dx/(d || 1), ny = dy/(d || 1), vn = rock.vx*nx + rock.vy*ny;
+          if (-vn > 150 && rock.r > o.r*.3){
+            // smashed through something bigger
+            o.dead = true;
+            gain(o, Math.round(T[o.t].v*.6), o.x, o.y);
+            rock.vx *= .7; rock.vy *= .7;
+            burst(o.x, o.y, 30, COLS(o), 120 + o.r*3, Math.max(3, o.r*.15));
+            noise(.35, 900, .45); addShake(10 + o.r*.1);
+          } else {
+            if (vn < 0){ rock.vx -= 1.4*vn*nx; rock.vy -= 1.4*vn*ny; rock.vx *= .82; rock.vy *= .82; if (-vn > 40){ crunch(o.r); addShake(3); } }
+            rock.x = o.x + nx*reach; rock.y = o.y + ny*reach;
+          }
+        }
+      }
+    }
+    // zones and stats
+    const dist = Math.max(0, -rock.y); maxDist = Math.max(maxDist, dist);
+    const zi = zoneAt(dist);
+    if (zi > lastZone){ lastZone = zi; toast('Now entering ' + ZONES[zi].name); }
+    if (Math.hypot(rock.vx, rock.vy) < 12){ stopT += dt; if (stopT > .8) endRun(); } else stopT = 0;
+    updateHud();
+  }
+
+  for (const p of parts){ p.t += dt; p.x += p.vx*dt; p.y += p.vy*dt; p.vx *= .92; p.vy *= .92; }
+  parts = parts.filter(p => p.t < p.life);
+  for (const p of pops){ p.t += dt; p.y -= 30*dt; }
+  pops = pops.filter(p => p.t < 1);
+  shake = Math.max(0, shake - dt*30);
+
+  // camera
+  const lead = phase === 'roll' ? .35 : 0;
+  const tx = phase === 'aim' ? 0 : rock.x + rock.vx*lead, ty = phase === 'aim' ? -170 : rock.y + rock.vy*lead;
+  const f = 1 - Math.exp(-dt*4);
+  cam.x += (tx - cam.x)*f; cam.y += (ty - cam.y)*f;
+  const zt = Math.min(W, H) / (340 + rock.r*10);
+  cam.z += (zt - cam.z)*(1 - Math.exp(-dt*2));
+}
+function gain(o, v, x, y){ runCoins += v; runItems++; if (v >= 2) pops.push({x, y, t:0, txt:'+' + v, big:v >= 50}); }
+function addShake(n){ if (S.shake) shake = Math.min(18, shake + n); }
+
+function endRun(){
+  phase = 'over';
+  S.coins += runCoins; S.runs++;
+  const size = rock.r*2/10, dist = maxDist/10;
+  const newSize = size > S.best.size, newDist = dist > S.best.dist;
+  S.best.size = Math.max(S.best.size, size); S.best.dist = Math.max(S.best.dist, dist); S.best.coins = Math.max(S.best.coins, runCoins);
+  save(); updateHud();
+  $('#sSize b').textContent = fmtM(size); $('#sDist b').textContent = fmtDist(dist);
+  $('#sSize').classList.toggle('new', newSize); $('#sDist').classList.toggle('new', newDist);
+  $('#sItems').textContent = runItems.toLocaleString(); $('#sCoins').textContent = '+' + runCoins.toLocaleString();
+  $('#endTitle').textContent = newSize || newDist ? 'New record' : 'Rolled to a stop';
+  $('#endSub').textContent = newSize && newDist ? 'Your biggest and farthest roll yet.' : newSize ? 'Your biggest rock yet.' : newDist ? 'Your farthest roll yet.' : `You reached ${ZONES[lastZone].name}.`;
+  setTimeout(() => { if (phase === 'over') showSheet('#endSheet'); }, 500);
+  $('#status').textContent = 'Run over';
+}
+
+/* ---------- drawing ---------- */
+function rr(x, y, w, h, r){ ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+function circ(x, y, r, c){ ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill(); }
+function shadow(x, y, w, h){ ctx.fillStyle = 'rgba(0,0,0,.22)'; rr(x, y, w, h, Math.min(w, h)*.2); ctx.fill(); }
+
+function drawObj(o){
+  const r = o.r;
+  ctx.save(); ctx.translate(o.x, o.y);
+  switch (o.t){
+    case 'pad': {
+      ctx.rotate(o.a + Math.PI/2);
+      ctx.fillStyle = o.cool ? 'rgba(242,196,109,.15)' : 'rgba(242,196,109,.25)'; rr(-18, -26, 36, 52, 10); ctx.fill();
+      ctx.strokeStyle = o.cool ? 'rgba(255,224,163,.4)' : '#ffe0a3'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      const sh = (performance.now()/300) % 1 * 8;
+      for (let i = 0; i < 3; i++){ const y = 14 - i*14 - sh + 4; ctx.beginPath(); ctx.moveTo(-10, y + 6); ctx.lineTo(0, y - 4); ctx.lineTo(10, y + 6); ctx.stroke(); }
+      break; }
+    case 'flower': circ(0, 0, 2.6, o.col); circ(0, 0, 1, '#ffd166'); break;
+    case 'cone': circ(1, 1.5, 4, 'rgba(0,0,0,.2)'); circ(0, 0, 4, '#ff7a2a'); circ(0, 0, 2.4, '#fff'); circ(0, 0, 1.3, '#ff7a2a'); break;
+    case 'person': case 'dog': case 'chicken': {
+      const bob = Math.sin(o.ph)*.6;
+      ctx.rotate(o.a);
+      circ(1.5, 2, o.r*.9, 'rgba(0,0,0,.2)');
+      if (o.t === 'person'){
+        ctx.fillStyle = o.shirt; ctx.beginPath(); ctx.ellipse(0, 0, 3, 4.6, 0, 0, 6.283); ctx.fill();
+        circ(Math.sin(o.ph)*1.4 + 1, 3.6 + bob*0, 1.1, o.skin); circ(-Math.sin(o.ph)*1.4 + 1, -3.6, 1.1, o.skin);
+        circ(0.4, 0, 2.3, o.skin); ctx.fillStyle = 'rgba(40,30,20,.7)'; ctx.beginPath(); ctx.arc(0.4, 0, 2.3, 1.6, 4.7); ctx.fill();
+      } else if (o.t === 'dog'){
+        ctx.fillStyle = '#9a6a3a'; ctx.beginPath(); ctx.ellipse(0, 0, 4.5, 2.4, 0, 0, 6.283); ctx.fill(); circ(4.6, 0, 2, '#8a5a2a');
+      } else { ctx.fillStyle = '#f4f1ea'; ctx.beginPath(); ctx.ellipse(0, 0, 3.4, 2.6, 0, 0, 6.283); ctx.fill(); circ(3, 0, 1.4, '#f4f1ea'); circ(4.2, 0, .7, '#e0533a'); }
+      break; }
+    case 'cow':
+      ctx.rotate(o.a); circ(2, 3, 9, 'rgba(0,0,0,.2)');
+      ctx.fillStyle = '#f2f2f2'; ctx.beginPath(); ctx.ellipse(0, 0, 11, 6.5, 0, 0, 6.283); ctx.fill();
+      circ(-3, -2, 3, '#2a2a2a'); circ(4, 2.5, 2.4, '#2a2a2a'); circ(-6, 3, 1.8, '#2a2a2a');
+      ctx.fillStyle = '#e8b8a8'; ctx.beginPath(); ctx.ellipse(12, 0, 3.6, 3, 0, 0, 6.283); ctx.fill(); break;
+    case 'mailbox': shadow(-1, -1, 6, 6); ctx.fillStyle = '#3f6fb0'; rr(-3, -2.5, 6, 5, 1.5); ctx.fill(); ctx.fillStyle = '#e04a3a'; ctx.fillRect(2, -3.5, 1, 3); break;
+    case 'hydrant': circ(1, 1.5, 4, 'rgba(0,0,0,.2)'); circ(0, 0, 3.6, '#d33a2c'); circ(0, 0, 1.6, '#f06a5a'); break;
+    case 'bin': circ(1, 1.5, 5, 'rgba(0,0,0,.2)'); circ(0, 0, 5, '#4a6a4a'); circ(0, 0, 3.6, '#3a5a3a'); break;
+    case 'bush': circ(2, 3, 9, 'rgba(0,0,0,.2)'); circ(-3, 1, 6, '#3a7030'); circ(3, -1, 6.5, '#447d36'); circ(0, -3, 5, '#4e8a3e'); break;
+    case 'hay': ctx.rotate(o.a); circ(2, 3, 10, 'rgba(0,0,0,.2)'); circ(0, 0, 10, '#d8ae44'); ctx.strokeStyle = '#b48a2a'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(0, 0, 6.5, 0, 5); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, 3, 1, 6); ctx.stroke(); break;
+    case 'fence': ctx.rotate(o.a); ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(-6.5, 0.5, 13, 3.4); ctx.fillStyle = '#a5754a'; ctx.fillRect(-6.5, -1.3, 13, 2.6); ctx.fillStyle = '#7a5230'; ctx.fillRect(-7, -2.2, 2.6, 4.4); break;
+    case 'bench': ctx.rotate(o.a); shadow(-8, -2, 18, 8); ctx.fillStyle = '#8a5a34'; rr(-9, -3.5, 18, 7, 1.5); ctx.fill(); ctx.fillStyle = '#6a4224'; ctx.fillRect(-9, -0.6, 18, 1.2); break;
+    case 'tree':
+      circ(4, 6, 15, 'rgba(0,0,0,.25)'); circ(0, 0, 15, '#2f6a2c'); circ(-4, -3, 10, '#3d7f36'); circ(-6, -6, 5, '#55974a'); break;
+    case 'car': case 'truck': {
+      ctx.rotate(o.a); const L2 = o.t === 'car' ? 17 : 27, w = o.t === 'car' ? 8.5 : 11;
+      ctx.fillStyle = 'rgba(0,0,0,.25)'; rr(-L2 + 3, -w + 4, L2*2, w*2, 4); ctx.fill();
+      if (o.t === 'truck'){ ctx.fillStyle = '#e8e8e8'; rr(-L2, -w, L2*1.45, w*2, 2); ctx.fill(); ctx.fillStyle = o.col; rr(L2*.5, -w + 1, L2*.5, w*2 - 2, 4); ctx.fill(); ctx.fillStyle = '#9fc3e0'; ctx.fillRect(L2*.78, -w + 2.5, 3, w*2 - 5); }
+      else { ctx.fillStyle = o.col; rr(-L2, -w, L2*2, w*2, 5); ctx.fill(); ctx.fillStyle = '#2a3340'; rr(-6, -w + 1.5, 13, w*2 - 3, 3); ctx.fill(); ctx.fillStyle = o.col; ctx.fillRect(-2.5, -w + 1.5, 6, w*2 - 3); ctx.fillStyle = '#fff6c0'; ctx.fillRect(L2 - 2, -w + 1.5, 2, 2.5); ctx.fillRect(L2 - 2, w - 4, 2, 2.5); }
+      break; }
+    case 'silo': circ(5, 7, 22, 'rgba(0,0,0,.25)'); circ(0, 0, 22, '#b8bcc2'); circ(0, 0, 15, '#a2a7ae'); circ(0, 0, 5, '#8a9098'); break;
+    case 'shed': case 'house': case 'barn': {
+      ctx.rotate(o.a);
+      const hw = r*(o.t === 'barn' ? .95 : .9), hh = r*(o.t === 'barn' ? .7 : .72);
+      shadow(-hw + r*.15, -hh + r*.2, hw*2, hh*2);
+      const roof = o.roof || '#a4553f';
+      ctx.fillStyle = roof; ctx.fillRect(-hw, -hh, hw*2, hh);
+      ctx.fillStyle = shade(roof, -.22); ctx.fillRect(-hw, 0, hw*2, hh);
+      ctx.strokeStyle = shade(roof, .25); ctx.lineWidth = Math.max(1, r*.05); ctx.beginPath(); ctx.moveTo(-hw, 0); ctx.lineTo(hw, 0); ctx.stroke();
+      ctx.strokeStyle = 'rgba(0,0,0,.12)'; ctx.lineWidth = .8;
+      for (let x = -hw + r*.18; x < hw; x += r*.18){ ctx.beginPath(); ctx.moveTo(x, -hh); ctx.lineTo(x, hh); ctx.stroke(); }
+      if (o.t === 'house'){ ctx.fillStyle = '#6a5a52'; ctx.fillRect(hw*.45, -hh*.75, r*.18, r*.22); }
+      if (o.t === 'barn'){ ctx.strokeStyle = '#f2ece0'; ctx.lineWidth = 2; ctx.strokeRect(-hw, -hh, hw*2, hh*2); }
+      break; }
+    case 'shop': {
+      const hw = r*.9, hh = r*.7;
+      shadow(-hw + 10, -hh + 12, hw*2, hh*2);
+      ctx.fillStyle = '#b9b4aa'; ctx.fillRect(-hw, -hh, hw*2, hh*2);
+      ctx.fillStyle = '#a7a297'; ctx.fillRect(-hw + 4, -hh + 4, hw*2 - 8, hh*2 - 8);
+      ctx.fillStyle = '#8f9399'; ctx.fillRect(-hw*.5, -hh*.4, 14, 10); ctx.fillRect(hw*.1, -hh*.1, 14, 10);
+      const sy = (o.side || 1) < 0 ? hh - 6 : -hh; const aw = pick(() => (o.x*7 % 1 + 1) % 1, ['#e05a5a','#4f8fe0','#5ec27a','#f2c46d']);
+      for (let i = 0; i < 10; i++){ ctx.fillStyle = i % 2 ? '#f4f1ea' : aw; ctx.fillRect(-hw + i*hw*.2, sy, hw*.2, 6); }
+      break; }
+    case 'apartment': case 'tower': {
+      const hw = r*.85, hh = r*.85, h2 = o.t === 'tower' ? 26 : 16;
+      ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(-hw + h2, -hh + h2*1.2, hw*2, hh*2);
+      ctx.fillStyle = o.t === 'tower' ? '#4a5260' : '#8a7f78'; ctx.fillRect(-hw, -hh, hw*2, hh*2);
+      ctx.fillStyle = o.t === 'tower' ? '#5a6474' : '#9c918a'; ctx.fillRect(-hw + 5, -hh + 5, hw*2 - 10, hh*2 - 10);
+      ctx.fillStyle = 'rgba(0,0,0,.18)';
+      for (let x = -hw + 14; x < hw - 14; x += 22) for (let y = -hh + 14; y < hh - 14; y += 22) ctx.fillRect(x, y, 10, 10);
+      if (o.t === 'tower'){ ctx.strokeStyle = '#f2c46d'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 26, 0, 6.283); ctx.stroke(); ctx.fillStyle = '#f2c46d'; ctx.font = 'bold 30px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('H', 0, 1); }
+      break; }
+  }
+  ctx.restore();
+}
+function shade(hex, f){
+  const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = n >> 8 & 255, b = n & 255;
+  const t = f < 0 ? 0 : 255, p = Math.abs(f);
+  r = Math.round((t - r)*p + r); g = Math.round((t - g)*p + g); b = Math.round((t - b)*p + b);
+  return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+}
+
+function drawRock(x, y){
+  const r = rock.r;
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(x + r*.22, y + r*.3, r*1.02, r*.95, 0, 0, 6.283); ctx.fill();
+  const g = ctx.createRadialGradient(x - r*.35, y - r*.4, r*.1, x, y, r);
+  g.addColorStop(0, '#b4aea6'); g.addColorStop(.55, '#7d776f'); g.addColorStop(1, '#4a4540');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.clip();
+  for (const sp of rock.spots){
+    const [px, py, pz] = sp.p; if (pz < -.1) continue;
+    const vis = clamp((pz + .1)*2, 0, 1), sz = sp.s*r;
+    ctx.globalAlpha = vis;
+    ctx.fillStyle = sp.dark ? 'rgba(40,36,32,.45)' : 'rgba(220,214,205,.35)';
+    ctx.beginPath(); ctx.ellipse(x + px*r, y + py*r, sz, sz*Math.max(.3, pz), Math.atan2(py, px), 0, 6.283); ctx.fill();
+    if (sp.dark && sp.s > .14){ ctx.strokeStyle = 'rgba(200,194,186,.25)'; ctx.lineWidth = r*.02; ctx.stroke(); }
+  }
+  ctx.globalAlpha = 1; ctx.restore();
+  ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = Math.max(1, r*.04); ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.stroke();
+}
+
+function drawSling(back){
+  // Y-shaped wooden slingshot behind the start line
+  const fx = 46, fy = 18;
+  if (back){
+    ctx.fillStyle = 'rgba(0,0,0,.25)'; rr(-8, 30, 20, 70, 6); ctx.fill();
+    ctx.strokeStyle = '#6b4424'; ctx.lineWidth = 12; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, 90); ctx.lineTo(0, 40); ctx.lineTo(-fx, fy); ctx.moveTo(0, 40); ctx.lineTo(fx, fy); ctx.stroke();
+    ctx.strokeStyle = '#8a5a30'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(-2, 88); ctx.lineTo(-2, 42); ctx.moveTo(-4, 38); ctx.lineTo(-fx, fy - 2); ctx.stroke();
+  }
+  if (phase === 'aim'){
+    const ax = aim ? aim.px : 0, ay = aim ? aim.py : 0, rx = ax, ry = ay;
+    ctx.strokeStyle = '#3a2a22'; ctx.lineWidth = 4;
+    if (!back){
+      ctx.beginPath(); ctx.moveTo(-fx, fy); ctx.lineTo(rx - rock.r*.7, ry + rock.r*.5); ctx.moveTo(fx, fy); ctx.lineTo(rx + rock.r*.7, ry + rock.r*.5); ctx.stroke();
+      if (aim && Math.hypot(ax, ay) > 18){
+        const m = Math.hypot(ax, ay), dx = -ax/m, dy = -ay/m, len = 80 + m*4;
+        ctx.fillStyle = 'rgba(255,224,163,.85)';
+        for (let i = 1; i < 12; i++){ const t = i/12*len; circ(rx + dx*(rock.r + t), ry + dy*(rock.r + t), 3.2*(1 - i/14), 'rgba(255,224,163,' + (1 - i/12) + ')'); }
+      }
+    }
+  }
+}
+
+function draw(){
+  const z = cam.z, sx = shake ? (Math.random() - .5)*shake : 0, sy = shake ? (Math.random() - .5)*shake : 0;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#2c4426'; ctx.fillRect(0, 0, W, H);
+  ctx.setTransform(DPR*z, 0, 0, DPR*z, DPR*(W/2 - cam.x*z + sx), DPR*(H/2 - cam.y*z + sy));
+  const vt = cam.y - H/2/z - 50, vb = cam.y + H/2/z + 50;
+  const lo = Math.max(0, Math.floor(-vb/CH)), hi = Math.floor(-vt/CH);
+  // behind the start
+  ctx.fillStyle = '#4a7333'; ctx.fillRect(-WX, 0, WX*2, BACK);
+  ctx.fillStyle = '#2c4426'; ctx.fillRect(-WX - 3000, BACK, WX*2 + 6000, 3000);
+  // ground
+  for (let ci = lo; ci <= hi; ci++){
+    const c = chunkAt(ci), zn = ZONES[c.zi];
+    ctx.fillStyle = zn.ground; ctx.fillRect(-WX, c.top - 1, WX*2, CH + 2);
+    ctx.fillStyle = zn.ground2; for (const d of c.decor){ ctx.beginPath(); ctx.arc(d[0], d[1], d[2]*3, 0, 6.283); ctx.fill(); }
+    if (c.road !== null){
+      ctx.fillStyle = c.zi === 1 ? '#c9c4b8' : '#a9a69e'; ctx.fillRect(-WX, c.road - 50, WX*2, 100);
+      ctx.fillStyle = '#3b3e44'; ctx.fillRect(-WX, c.road - 38, WX*2, 76);
+      ctx.fillStyle = '#e8c860'; for (let x = -WX; x < WX; x += 60) ctx.fillRect(x, c.road - 1.5, 30, 3);
+    }
+  }
+  // world edges: hills
+  ctx.fillStyle = '#2c4426'; ctx.fillRect(-WX - 3000, vt, 3000, vb - vt); ctx.fillRect(WX, vt, 3000, vb - vt);
+  ctx.fillStyle = '#3a5a30'; for (let y = Math.floor(vt/80)*80; y < vb; y += 80){ circ(-WX - 10, y, 40, '#3a5a30'); circ(WX + 10, y + 40, 40, '#3a5a30'); }
+  // start line
+  ctx.fillStyle = 'rgba(255,255,255,.5)'; for (let x = -120; x < 120; x += 20) ctx.fillRect(x, -60, 10, 4);
+  drawSling(true);
+  for (let ci = lo; ci <= hi; ci++){ const c = chunkAt(ci); for (const o of c.objs){ if (!o.dead && o.y + o.r*1.3 > vt && o.y - o.r*1.3 < vb) drawObj(o); } }
+  const rx = phase === 'aim' && aim ? aim.px : rock.x, ry = phase === 'aim' && aim ? aim.py : rock.y;
+  drawRock(rx, ry);
+  drawSling(false);
+  for (const p of parts){ ctx.globalAlpha = 1 - p.t/p.life; ctx.fillStyle = p.c; ctx.fillRect(p.x - p.s/2, p.y - p.s/2, p.s, p.s); }
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const p of pops){
+    ctx.globalAlpha = 1 - p.t; const fs = (p.big ? 22 : 14)/z;
+    ctx.font = `700 ${fs}px -apple-system,Segoe UI,Roboto,sans-serif`;
+    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillText(p.txt, p.x + 1/z, p.y + 1/z);
+    ctx.fillStyle = p.big ? '#f2c46d' : '#fff'; ctx.fillText(p.txt, p.x, p.y);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ---------- HUD and sheets ---------- */
+const fmtM = m => m < 10 ? m.toFixed(1) + ' m' : Math.round(m) + ' m';
+const fmtDist = m => m < 1000 ? Math.round(m) + ' m' : (m/1000).toFixed(2) + ' km';
+function updateHud(){
+  $('#coins').textContent = (S.coins + (phase === 'roll' ? runCoins : 0)).toLocaleString();
+  $('#cSize').textContent = fmtM(rock.r*2/10);
+  $('#cDist').textContent = fmtDist(maxDist/10);
+  $('#cEarn').textContent = runCoins.toLocaleString();
+  if (phase === 'roll') $('#status').textContent = ZONES[lastZone].name;
+}
+function showSheet(id){ hideSheets(); $(id).classList.add('show'); if (id === '#shopSheet') renderShop(); if (id === '#setSheet') renderSettings(); }
+function hideSheets(){ document.querySelectorAll('.sheet').forEach(s => s.classList.remove('show')); }
+function renderShop(){
+  $('#shopCoins').textContent = S.coins.toLocaleString();
+  $('#ups').innerHTML = UPS.map(u => {
+    const lv = S.up[u.k], max = lv >= MAXLV, c = cost(u);
+    return `<div class="row"><div class="grow"><b>${u.name}</b><div class="mute">${u.desc}</div><div class="lv">${Array.from({length:MAXLV}, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div></div>
+      <button data-k="${u.k}" class="${!max && S.coins >= c ? 'primary' : ''}" ${max || S.coins < c ? 'disabled' : ''}>${max ? 'Maxed' : c.toLocaleString()}</button></div>`;
+  }).join('');
+  $('#ups').querySelectorAll('button').forEach(b => b.onclick = () => {
+    const u = UPS.find(x => x.k === b.dataset.k), c = cost(u);
+    if (S.coins < c || S.up[u.k] >= MAXLV) return;
+    S.coins -= c; S.up[u.k]++; save(); tone(500, 1000, .15, .12); renderShop(); updateHud();
+    if (u.k === 'start' && phase === 'aim'){ rock.r = 10 + 2*L('start'); rock.area = Math.PI*rock.r*rock.r; }
+  });
+}
+function renderSettings(){
+  $('#sndSw').classList.toggle('on', S.sound); $('#shkSw').classList.toggle('on', S.shake);
+  $('#verNow').textContent = 'Boulder Town ' + VERSION;
+  $('#records').innerHTML = `Biggest rock: <b style="color:var(--text)">${fmtM(S.best.size)}</b><br>Farthest roll: <b style="color:var(--text)">${fmtDist(S.best.dist)}</b><br>Best run: <b style="color:var(--text)">${S.best.coins.toLocaleString()} coins</b> · Runs: ${S.runs}`;
+}
+$('#shopBtn').onclick = () => showSheet('#shopSheet');
+$('#setBtn').onclick = () => showSheet('#setSheet');
+$('#endShop').onclick = () => showSheet('#shopSheet');
+$('#again').onclick = newRun;
+$('#shopClose').onclick = () => { hideSheets(); if (phase === 'over') newRun(); };
+$('#setClose').onclick = () => { hideSheets(); if (phase === 'over') newRun(); };
+$('#sndSw').onclick = () => { S.sound = !S.sound; save(); renderSettings(); };
+$('#shkSw').onclick = () => { S.shake = !S.shake; save(); renderSettings(); };
+$('#reset').onclick = () => { if (confirm('Clear all coins, upgrades and records? This cannot be undone.')){ const k = S.sound; S = JSON.parse(JSON.stringify(DEF)); S.sound = k; save(); renderSettings(); newRun(); toast('Progress cleared'); } };
+let tt; function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2000); }
+
+/* ---------- self-update from GitHub releases ---------- */
+const verParts = v => String(v).replace(/^v/, '').split('.').map(n => parseInt(n) || 0);
+const newer = (a, b) => { const x = verParts(a), y = verParts(b); for (let i = 0; i < Math.max(x.length, y.length); i++){ if ((x[i]||0) !== (y[i]||0)) return (x[i]||0) > (y[i]||0); } return false; };
+let upd = null;
+async function checkUpdate(force){
+  let last = 0; try { last = +localStorage.getItem('btUpdChecked') || 0; } catch(e){}
+  if (!force && Date.now() - last < 4*36e5) return;
+  if (force) $('#verMsg').textContent = 'Checking…';
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {cache:'no-store'});
+    if (!r.ok) throw 0;
+    const rel = await r.json();
+    try { localStorage.setItem('btUpdChecked', Date.now()); } catch(e){}
+    if (newer(rel.tag_name, VERSION)){
+      const a = (rel.assets || []).find(x => /\.html?$/i.test(x.name));
+      upd = {tag:rel.tag_name, notes:(rel.name || '').replace(/^v[\d.]+\s*-\s*/, ''), url:a && a.browser_download_url};
+      document.querySelectorAll('.updTxt').forEach(e => e.textContent = `${upd.tag}: ${upd.notes}`);
+      $('#updEnd').hidden = $('#updSet').hidden = false;
+      $('#verMsg').textContent = `${upd.tag} is ready.`;
+    } else $('#verMsg').textContent = force ? 'You have the latest version.' : 'Updates come from GitHub automatically.';
+  } catch(e){ if (force) $('#verMsg').textContent = 'Could not reach GitHub. Try again later.'; }
+}
+document.querySelectorAll('.updGo').forEach(b => b.onclick = () => {
+  if (!upd) return;
+  if (location.protocol.startsWith('http')) location.replace(location.pathname + '?v=' + encodeURIComponent(upd.tag));
+  else if (upd.url) location.href = upd.url;   // opened from a file: download the new file
+});
+$('#verCheck').onclick = () => checkUpdate(true);
+setTimeout(() => checkUpdate(false), 2500);
+
+/* ---------- loop ---------- */
+let last = performance.now();
+function frame(t){
+  const dt = Math.min(1/30, (t - last)/1000); last = t;
+  step(dt); draw();
+  requestAnimationFrame(frame);
+}
+newRun();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
