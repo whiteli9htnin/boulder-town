@@ -16,3 +16,8 @@ The game checks GitHub releases every few hours (Settings > Check now to check r
 The game code is in `src/game.js` and the page in `src/shell.html`. `node build.js` puts them together with three.js (`vendor/`, MIT license) into `index.html`, one file that works offline.
 
 To publish a new version: `./release.sh 2.1 "What changed"`
+
+## Android app
+`android/` wraps the same `index.html` in a full-screen WebView (`com.bouldertown.app`). `bash android/build.sh` builds and signs `BoulderTown.apk` without Gradle, using the tools in `~/android-tools`. The signing key stays on the PC and is never committed. Inside the app, Settings > Check now looks at GitHub Releases, downloads the new APK and opens the installer.
+
+To install: on the phone, open the latest release at https://github.com/whiteli9htnin/boulder-town/releases/latest, tap `BoulderTown.apk`, and allow installs from your browser when Android asks.

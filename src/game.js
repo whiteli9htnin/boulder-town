@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '2.3';
+const VERSION = '2.4';
 const REPO = 'whiteli9htnin/boulder-town';
 const $ = s => document.querySelector(s);
 
@@ -758,6 +758,8 @@ let tt; function toast(m){ const t = $('#toast'); t.textContent = m; t.classList
 const verParts = v => String(v).replace(/^v/, '').split('.').map(n => parseInt(n) || 0);
 const newer = (a, b) => { const x = verParts(a), y = verParts(b); for (let i = 0; i < Math.max(x.length, y.length); i++){ if ((x[i]||0) !== (y[i]||0)) return (x[i]||0) > (y[i]||0); } return false; };
 let upd = null;
+const APP = window.Android && Android.update ? Android : null;   // set inside the Android app
+window.updateFailed = () => { $('#verMsg').textContent = 'The download did not finish. Try again.'; toast('Update download failed'); };
 async function checkUpdate(force){
   let last = 0; try { last = +localStorage.getItem('btUpdChecked') || 0; } catch(e){}
   if (!force && Date.now() - last < 4*36e5) return;
@@ -768,7 +770,8 @@ async function checkUpdate(force){
     const rel = await r.json();
     try { localStorage.setItem('btUpdChecked', Date.now()); } catch(e){}
     if (newer(rel.tag_name, VERSION)){
-      const a = (rel.assets || []).find(x => /\.html?$/i.test(x.name));
+      const a = (rel.assets || []).find(x => APP ? /\.apk$/i.test(x.name) : /\.html?$/i.test(x.name));
+      if (APP && !a) throw 0;
       upd = {tag:rel.tag_name, notes:(rel.name || '').replace(/^v[\d.]+\s*-\s*/, ''), url:a && a.browser_download_url};
       document.querySelectorAll('.updTxt').forEach(e => e.textContent = `${upd.tag}: ${upd.notes}`);
       $('#updEnd').hidden = $('#updSet').hidden = false;
@@ -778,7 +781,8 @@ async function checkUpdate(force){
 }
 document.querySelectorAll('.updGo').forEach(b => b.onclick = () => {
   if (!upd) return;
-  if (location.protocol.startsWith('http')) location.replace(location.pathname + '?v=' + encodeURIComponent(upd.tag));
+  if (APP){ if (upd.url){ APP.update(upd.url); toast('Downloading update…'); $('#verMsg').textContent = 'Downloading. Tap Install when it asks.'; } }
+  else if (location.protocol.startsWith('http')) location.replace(location.pathname + '?v=' + encodeURIComponent(upd.tag));
   else if (upd.url) location.href = upd.url;
 });
 $('#verCheck').onclick = () => checkUpdate(true);

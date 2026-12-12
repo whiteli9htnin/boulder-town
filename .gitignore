@@ -2,3 +2,8 @@ dist/
 .env
 *.keystore
 *.jks
+android/build/
+android/assets/
+*.apk
+*.idsig
+*.keystore.pass
