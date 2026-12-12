@@ -130,13 +130,13 @@ button:disabled{opacity:.4;cursor:default}
 </script>
 <script>
 'use strict';
-const VERSION = '2.2';
+const VERSION = '2.3';
 const REPO = 'whiteli9htnin/boulder-town';
 const $ = s => document.querySelector(s);
 
 /* ---------- saved progress ---------- */
 const KEY = 'boulderTown';
-const DEF = {coins:0, up:{power:0,roll:0,start:0,gather:0,steer:0,boost:0}, best:{size:0,dist:0,coins:0}, sound:true, shake:true, shadows:true, runs:0};
+const DEF = {coins:0, up:{power:0,roll:0,start:0,gather:0,steer:0,boost:0,value:0}, best:{size:0,dist:0,coins:0}, sound:true, shake:true, shadows:true, runs:0};
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}')); S.up = Object.assign({}, DEF.up, S.up); S.best = Object.assign({}, DEF.best, S.best); } catch(e){ S = JSON.parse(JSON.stringify(DEF)); }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} };
@@ -146,12 +146,15 @@ const UPS = [
   {k:'roll',   name:'Smooth roll',  desc:'Keep your speed longer',        base:35},
   {k:'start',  name:'Bigger start', desc:'Begin each run as a bigger rock', base:45},
   {k:'gather', name:'Gather',       desc:'Grow more from everything you flatten', base:40},
-  {k:'steer',  name:'Steering',     desc:'Turn harder while rolling',     base:20},
+  {k:'steer',  name:'Steering',     desc:'Slide left and right farther',     base:20},
   {k:'boost',  name:'Speed pads',   desc:'Gold pads push you harder',     base:30},
+  {k:'value',  name:'Coin value',   desc:'Every coin you earn is worth more', base:60},
 ];
 const MAXLV = 12;
 const cost = u => Math.round(u.base * .6 * Math.pow(1.5, S.up[u.k]));
 const L = k => S.up[k];
+const coinMul = () => 1 + .25*L('value');
+const fmtX = v => '×' + (Math.round(v*100)/100);
 
 /* ---------- helpers ---------- */
 function rng(seed){ let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -679,7 +682,7 @@ function step(dt){
         if (o.dead) continue;
         const dx = rock.x - o.x, dy = rock.y - o.y, d = Math.hypot(dx, dy);
         if (o.t === 'coin'){
-          if (d < rock.r + 10){ o.dead = true; despawnObj(o); const got = Math.round(2*mult); runCoins += got; popup('+' + got, o.x, 18 + rock.r, o.y, false); tone(1200 + Math.random()*300, 1800, .12, .08, 'sine'); burst(o.x, o.y, 14, 4, ['#f2c46d','#ffe0a3'], 50, 2); }
+          if (d < rock.r + 10){ o.dead = true; despawnObj(o); const got = Math.round(2*mult*coinMul()); runCoins += got; popup('+' + got, o.x, 18 + rock.r, o.y, false); tone(1200 + Math.random()*300, 1800, .12, .08, 'sine'); burst(o.x, o.y, 14, 4, ['#f2c46d','#ffe0a3'], 50, 2); }
           continue;
         }
         if (o.t === 'gate'){
@@ -742,7 +745,7 @@ function step(dt){
 function gain(v, x, y, r){
   const before = comboMul(); combo++; comboT = 1.6;
   const cm = comboMul(); if (cm > before) popup('Combo ×' + cm, rock.x, rock.r*2.6 + 10, rock.y, true);
-  const got = Math.round(v*mult*cm); runCoins += got; runItems++;
+  const got = Math.round(v*mult*cm*coinMul()); runCoins += got; runItems++;
   bestBonus = Math.max(bestBonus, mult*cm);
   if (v >= 2) popup('+' + got, x, r*1.6 + 6, y, got >= 50);
 }
@@ -855,7 +858,7 @@ function renderShop(){
   $('#shopCoins').textContent = S.coins.toLocaleString();
   $('#ups').innerHTML = UPS.map(u => {
     const lv = S.up[u.k], max = lv >= MAXLV, c = cost(u);
-    return `<div class="row"><div class="grow"><b>${u.name}</b><div class="mute">${u.desc}</div><div class="lv">${Array.from({length:MAXLV}, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div></div>
+    return `<div class="row"><div class="grow"><b>${u.name}</b><div class="mute">${u.desc}${u.k === 'value' ? ` (now ${fmtX(coinMul())}${max ? '' : `, next ${fmtX(coinMul() + .25)}`})` : ''}</div><div class="lv">${Array.from({length:MAXLV}, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div></div>
       <button data-k="${u.k}" class="${!max && S.coins >= c ? 'primary' : ''}" ${max || S.coins < c ? 'disabled' : ''}>${max ? 'Maxed' : c.toLocaleString()}</button></div>`;
   }).join('');
   $('#ups').querySelectorAll('button').forEach(b => b.onclick = () => {
