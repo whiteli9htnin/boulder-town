@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '2.1';
+const VERSION = '2.2';
 const REPO = 'whiteli9htnin/boulder-town';
 const $ = s => document.querySelector(s);
 
@@ -414,7 +414,6 @@ function burst(x, z, y0, n, cols, sp, size){
 const rock = {x:0, y:0, vx:0, vy:0, r:10, area:0};
 let phase = 'aim', shake = 0, stopT = 0, runCoins = 0, runItems = 0, maxDist = 0, lastZone = 0;
 let mult = 1, combo = 0, comboT = 0, bestBonus = 1;
-const MAXANG = 1.25; // the rock can steer at most this far (radians) from straight ahead
 const comboMul = () => 1 + Math.min(4, Math.floor(combo/8))*.5;
 let aim = null, steer = 0, keys = {}, heading = -Math.PI/2;
 const camPos = new THREE.Vector3(0, 40, 120), camLook = new THREE.Vector3(0, 10, -100);
@@ -523,16 +522,16 @@ function step(dt){
   if (phase === 'roll'){
     let spd = Math.hypot(rock.vx, rock.vy);
     let st = steer; if (keys.ArrowLeft || keys.a) st = -1; if (keys.ArrowRight || keys.d) st = 1;
-    if (st && spd > 5){
-      const acc = (240 + 70*L('steer'))*st*dt, nx = -rock.vy/spd, ny = rock.vx/spd;
-      rock.vx += nx*acc; rock.vy += ny*acc;
-      const s2 = Math.hypot(rock.vx, rock.vy); rock.vx *= spd/s2; rock.vy *= spd/s2;
-      const ang = Math.atan2(rock.vx, -rock.vy);
-      if (Math.abs(ang) > MAXANG){ const a = Math.sign(ang)*MAXANG; rock.vx = Math.sin(a)*spd; rock.vy = -Math.cos(a)*spd; }
-    }
+    // forward speed only ever slows down; steering just slides the rock left or right,
+    // and how far it can slide shrinks as it slows, so it never swings around
+    let fwd = Math.max(0, -rock.vy);
     const A = 22*Math.pow(.87, L('roll')), B = .09*Math.pow(.92, L('roll'));
-    const ns = Math.max(0, spd - (A + B*spd)*dt);
-    if (spd > 0){ rock.vx *= ns/spd; rock.vy *= ns/spd; }
+    fwd = Math.max(0, fwd - (A + B*fwd)*dt);
+    const maxSide = Math.min(fwd*.55, 140 + 30*L('steer'));
+    const want = st*maxSide, ease = st ? 3 + .3*L('steer') : 1.5;
+    rock.vx += (want - rock.vx)*(1 - Math.exp(-dt*ease));
+    if (Math.abs(rock.vx) > Math.max(maxSide, 40)) rock.vx *= Math.exp(-dt*4);   // sideways bumps fade out
+    rock.vy = -fwd;
     const ox = rock.x, oy = rock.y;
     rock.x += rock.vx*dt; rock.y += rock.vy*dt;
     if (rock.x - rock.r < -WX){ rock.x = -WX + rock.r; rock.vx = Math.abs(rock.vx)*.6; crunch(20); }
@@ -668,14 +667,11 @@ function render(dt){
 
   // chase camera: behind the rock, looking where it is heading
   const spd = Math.hypot(rock.vx, rock.vy);
-  if (phase === 'roll' && spd > 25){
-    const want = Math.atan2(rock.vy, rock.vx); let dh = want - heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
-    heading += dh*(1 - Math.exp(-dt*3));
-  }
+  heading = -Math.PI/2;   // camera always faces straight ahead
   const hx = Math.cos(heading), hz = Math.sin(heading);
   const tall = camera.aspect < 1 ? 1.6 : 1, dist = (36 + r*3.3)*(tall > 1 ? 1.1 : 1), h = (17 + r*2)*tall;
   if (phase === 'aim'){ _want.set(rx*.3, 40 + r, 95 + r*2); _look.set(rx*.2, 4, -110); }
-  else { _want.set(rx - hx*dist, h, rz - hz*dist); _look.set(rx + hx*(40 + r*2.5), r*.7, rz + hz*(40 + r*2.5)); }
+  else { _want.set(rx - hx*dist, h, rz - hz*dist); _look.set(rx + rock.vx*.15, r*.7, rz + hz*(40 + r*2.5)); }
   const f = 1 - Math.exp(-dt*(phase === 'aim' ? 6 : 4));
   camPos.lerp(_want, f); camLook.lerp(_look, 1 - Math.exp(-dt*6));
   camera.position.copy(camPos);
