@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '3.1';
+const VERSION = '3.2';
 const REPO = 'whiteli9htnin/boulder-town';
 const $ = s => document.querySelector(s);
 
@@ -1109,11 +1109,17 @@ function drawPops(dt){
 /* ---------- HUD and sheets ---------- */
 const fmtM = m => m < 10 ? m.toFixed(1) + ' m' : Math.round(m) + ' m';
 const fmtDist = m => m < 1000 ? Math.round(m) + ' m' : (m/1000).toFixed(2) + ' km';
+// big numbers are shortened (1.58M) so the top bar never grows and covers the stats row
+const fmtN = n => n < 1e5 ? Math.round(n).toLocaleString() : n < 999500 ? parseFloat((n/1e3).toFixed(1)) + 'K' : n < 999.5e6 ? parseFloat((n/1e6).toFixed(2)) + 'M' : parseFloat((n/1e9).toFixed(2)) + 'B';
+// keep the stats row just under the top bar, whatever its height
+const topBar = document.querySelector('.top');
+const placeChips = () => { $('#chips').style.top = (topBar.getBoundingClientRect().bottom + 6) + 'px'; };
+if (window.ResizeObserver) new ResizeObserver(placeChips).observe(topBar); addEventListener('resize', placeChips); placeChips();
 function updateHud(){
-  $('#coins').textContent = (S.coins + (phase === 'roll' ? runCoins : 0)).toLocaleString();
+  $('#coins').textContent = fmtN(S.coins + (phase === 'roll' ? runCoins : 0));
   $('#cSize').textContent = fmtM(rock.r*2/10);
   $('#cDist').textContent = fmtDist(maxDist/10);
-  $('#cEarn').textContent = runCoins.toLocaleString();
+  $('#cEarn').textContent = fmtN(runCoins);
   const bonus = mult*comboMul(); $('#chipMult').hidden = bonus <= 1; $('#cMult').textContent = '×' + (Math.round(bonus*10)/10);
   if (phase === 'roll') $('#status').textContent = `Level ${S.level} · ${ZONES[lastZone].name}`;
   else if (phase === 'aim') $('#status').textContent = `Level ${S.level} · ${levelLen(S.level).toLocaleString()} m to the finish`;
