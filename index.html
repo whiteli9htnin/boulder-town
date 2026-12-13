@@ -168,7 +168,7 @@ button:disabled{opacity:.4;cursor:default}
 </script>
 <script>
 'use strict';
-const VERSION = '3.3';
+const VERSION = '3.4';
 const REPO = 'whiteli9htnin/boulder-town';
 const $ = s => document.querySelector(s);
 
@@ -362,13 +362,13 @@ function gen(ci){
   // at least one empty section between gates, and each one well to the side of the last, so they never line up and stack
   if (ci > 0 && ci - gateLast.ci >= 3 && R() < .4){
     const kinds = zi === 0 ? ['x2','x2','grow','speed'] : zi === 1 ? ['x2','x2','grow','speed','x3'] : ['x2','x3','x3','grow','speed'];
-    const gw = 150*gateK(), gy = c.road !== null ? c.road : ry(), gx0 = () => -WX + 200 + R()*(WX*2 - 400);
+    const gw = GATEW, gy = c.road !== null ? c.road : ry(), gx0 = () => -WX + 200 + R()*(WX*2 - 400);
     let gx = gx0(); for (let tr = 0; tr < 8 && Math.abs(gx - gateLast.x) < WX*.7; tr++) gx = gx0();
     gateLast = {ci, x:gx};
     const k1 = pick(R, kinds);
     if (R() < .3){
       let k2 = pick(R, kinds); if (k2 === k1) k2 = k1 === 'grow' ? 'x2' : 'grow';
-      const a = {t:'gate', x:gx - gw/2 - 12, y:gy, r:0, w:gw, kind:k1, dead:false}, b = {t:'gate', x:gx + gw/2 + 12, y:gy, r:0, w:gw, kind:k2, dead:false};
+      const a = {t:'gate', x:gx - gw/2 - 12, cx:gx, side:-1, y:gy, r:0, w:gw, kind:k1, dead:false}, b = {t:'gate', x:gx + gw/2 + 12, cx:gx, side:1, y:gy, r:0, w:gw, kind:k2, dead:false};
       a.pair = b; b.pair = a; c.objs.push(a, b);
     } else c.objs.push({t:'gate', x:gx, y:gy, r:0, w:gw, kind:k1, dead:false});
   }
@@ -386,7 +386,23 @@ function gen(ci){
   return c;
 }
 let gateLast = {ci:-9, x:0};
-const gateK = () => 1 + (WX - 1200)/2400;   // signs grow a little on wider courses, never with the rock
+const GATEW = 150;
+// Signs and speed pads share one size at any moment: it grows smoothly as the boulder grows, so they stay easy
+// to see from far back, but all of them grow together (none stuck small or huge from when it appeared).
+let objK = 1, objKSet = 0;
+const wantK = () => Math.min(3, Math.max(1 + (WX - 1200)/2400, Math.sqrt(rock.r/18)));
+function placeGate(o){
+  if (o.side) o.x = o.cx + o.side*(GATEW/2 + 12)*objK;
+  o.ww = GATEW*objK;
+  if (o.mesh){ o.mesh.scale.setScalar(objK); o.mesh.position.set(o.x, H(o.x, o.y), o.y); }
+}
+function placePad(o){ if (o.mesh){ o.mesh.scale.set(objK, 1, objK); o.mesh.position.y = (objK - 1)*2.5; } }
+function updObjK(force){
+  const k = Math.max(objK, wantK());
+  if (!force && k < objK*1.01 + .001 && objKSet) return;
+  objK = k; objKSet = 1;
+  for (const c of chunks) if (c && c.live) for (const o of c.objs){ if (o.t === 'gate') placeGate(o); else if (o.t === 'pad') placePad(o); }
+}
 function chunkAt(ci){ while (chunks.length <= ci) chunks.push(gen(chunks.length)); return chunks[ci]; }
 
 /* =====================================================================
@@ -572,12 +588,12 @@ function gateMat(kind){
 const postMat = stdMat({color:'#f2f4f7'});
 function gateMesh(o){
   // same size for every sign in a run (only wider courses get bigger signs), like the speed pads
-  const s = gateK(), w = o.w, h = 46*s; o.ww = w;
+  const s = 1, w = GATEW, h = 46;
   const g = new THREE.Group(), col = stdMat({color:GATES[o.kind].col}); col.userData.own = true;
   for (const sx of [-1, 1]){ const p = new THREE.Mesh(new THREE.BoxGeometry(4*s, h + 6*s, 4*s), postMat); p.position.set(sx*w/2, (h + 6*s)/2, 0); p.castShadow = true; g.add(p); }
   const bar = new THREE.Mesh(new THREE.BoxGeometry(w + 6*s, 5*s, 5*s), col); bar.position.y = h + 6*s; bar.castShadow = true; g.add(bar);
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, w*96/256), gateMat(o.kind)); panel.position.y = h - w*48/256 + 3*s; g.add(panel);
-  g.position.set(o.x, H(o.x, o.y), o.y); o.mesh = g; return g;
+  o.mesh = g; placeGate(o); return g;
 }
 function liveChunk(c){
   if (c.live) return; c.live = true;
@@ -585,7 +601,7 @@ function liveChunk(c){
   if (c.road !== null){ const m = new THREE.Mesh(drape(new THREE.PlaneGeometry(2*WX, 100, 60, 2).rotateX(-Math.PI/2), 0, c.road, .6), roadMat); m.position.set(0, 0, c.road); m.receiveShadow = true; c.meshes.push(m); }
   for (const p of pondsFor(c.ci)){ const m = new THREE.Mesh(waterGeo, waterMat); m.scale.set(p.ax*.97, 1, p.az*.97); m.position.set(p.x, (p.hc ?? (p.hc = hillH(p.x, p.z))) - 3, p.z); c.meshes.push(m); }
   for (const o of c.objs){
-    if (o.t === 'pad'){ const m = new THREE.Mesh(drape(new THREE.PlaneGeometry(36, 60, 3, 5).rotateX(-Math.PI/2).rotateY(-o.a - Math.PI/2), o.x, o.y, 1), padMat); m.position.set(o.x, 0, o.y); c.meshes.push(m); o.mesh = m; }
+    if (o.t === 'pad'){ const m = new THREE.Mesh(drape(new THREE.PlaneGeometry(36, 60, 3, 5).rotateX(-Math.PI/2).rotateY(-o.a - Math.PI/2), o.x, o.y, 1), padMat); m.position.set(o.x, 0, o.y); c.meshes.push(m); o.mesh = m; placePad(o); }
     else if (o.t === 'gate'){ if (!o.dead) c.meshes.push(gateMesh(o)); }
     else if (!o.dead) spawnObj(o);
   }
@@ -863,7 +879,7 @@ function newRun(){
   phase = 'aim'; stopT = 0; runCoins = 0; runItems = 0; maxDist = 0; lastZone = 0; aim = null; heading = -Math.PI/2;
   mult = 1; combo = 0; comboT = 0; bestBonus = 1;
   sling.visible = true; band.visible = true;
-  updateLive(); spawnBack();
+  objK = 1; objKSet = 0; updateLive(); updObjK(true); spawnBack();
   $('#hint').textContent = 'Drag down to pull back, sideways to aim, then let go'; $('#hint').style.opacity = 1;
   $('#chips').style.opacity = 0; $('#status').textContent = 'Pull back the slingshot';
   hideSheets(); updateHud();
@@ -1011,7 +1027,7 @@ function step(dt){
             continue;
           }
           if (o.t === 'pad'){
-            if (d < rock.r + o.r && !o.cool){
+            if (d < rock.r + o.r*objK && !o.cool){
               o.cool = 1.2; const push = 230*(1 + .16*Math.min(MAXLV, L('boost')))/(1 + rock.r/150);   // big rocks get less from pads
               rock.vx += Math.cos(o.a)*push; rock.vy += Math.sin(o.a)*push;
               tone(300, 900, .25, .15, 'sine'); burst(o.x, o.y, 4, 14, ['#f2c46d','#ffe0a3'], 120, 3);
@@ -1053,7 +1069,7 @@ function step(dt){
     if (rock.vy > 0) rock.vy = 0;               // never roll backwards
     if (-rock.vy < 15){ stopT += dt; if (stopT > .35) endRun(); } else stopT = 0;   // stopped going forward: run over
     if (comboT > 0){ comboT -= dt; if (comboT <= 0) combo = 0; }
-    updateLive();
+    updateLive(); updObjK();
     updateHud();
   }
 
@@ -1088,10 +1104,11 @@ function useGate(o){
 }
 function addShake(n){ if (S.shake) shake = Math.min(10, shake + n); }
 
+let lastFinish = null;
 function finishLevel(){
-  const lv = S.level, bonus = Math.round((100 + 60*lv)*coinMul());
+  const lv = S.level, share = Math.min(1, .5 + .03*lv), bonus = Math.round((100 + 60*lv)*coinMul() + runCoins*share); lastFinish = {bonus, share};
   runCoins += bonus; S.level++; S.lvBest = 0;
-  popup('Finish +' + bonus.toLocaleString(), rock.x, rock.r*2.6 + 14, rock.y, true);
+  popup('Level clear +' + bonus.toLocaleString(), rock.x, rock.r*2.6 + 14, rock.y, true);
   tone(500, 1000, .25, .15, 'triangle'); setTimeout(() => tone(750, 1500, .25, .13, 'triangle'), 120); setTimeout(() => tone(1000, 2000, .35, .12, 'triangle'), 240);
   burst(rock.x, rock.y, rock.r, 60, ['#f2c46d', '#ffffff', '#5fd39a'], 220, 4);
   endRun(lv);
@@ -1109,7 +1126,7 @@ function endRun(cleared){
   $('#sItems').textContent = runItems.toLocaleString(); $('#sCoins').textContent = '+' + runCoins.toLocaleString();
   const pct = Math.round(Math.min(1, maxDist/(levelLen(cleared || S.level)*10))*100);
   $('#endTitle').textContent = cleared ? `Level ${cleared} complete` : inWater ? 'Stuck in a pond' : newSize || newDist ? 'New record' : 'Rolled to a stop';
-  $('#endSub').textContent = cleared ? `Finish bonus included. Level ${S.level} is ${levelLen(S.level).toLocaleString()} m long.` : `You made it ${pct}% of the way through level ${S.level}.` + (newDist ? ' Your farthest roll yet.' : '');
+  $('#endSub').textContent = cleared ? `Finish bonus +${lastFinish.bonus.toLocaleString()} (+${Math.round(lastFinish.share*100)}% of the run). Level ${S.level} is ${levelLen(S.level).toLocaleString()} m long.` : `You made it ${pct}% of the way through level ${S.level}.` + (newDist ? ' Your farthest roll yet.' : '');
   if (bestBonus > 1) $('#endSub').textContent += ` Top bonus ×${Math.round(bestBonus*10)/10}.`;
   setTimeout(() => { if (phase === 'over') showSheet('#endSheet'); }, 600);
   $('#status').textContent = 'Run over';
