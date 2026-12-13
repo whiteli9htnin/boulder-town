@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '3.0';
+const VERSION = '3.1';
 const REPO = 'whiteli9htnin/boulder-town';
 const $ = s => document.querySelector(s);
 
@@ -385,7 +385,7 @@ const startLine = new THREE.Mesh(new THREE.PlaneGeometry(240, 4).rotateX(-Math.P
 startLine.position.set(0, .3, -60); scene.add(startLine);
 // hedge and hills behind the start so the back edge looks closed
 let backHills = [];
-for (let x = -WX; x <= WX; x += 90) backHills.push({x, y:BACK + 50, h:50 + Math.random()*60});
+for (let x = -WX; x <= WX; x += 90) backHills.push({x, y:BACK + 240, h:50 + Math.random()*60});
 
 const GATES = {x2:{col:'#f2c46d', txt:'×2 COINS'}, x3:{col:'#ff9f5a', txt:'×3 COINS'}, grow:{col:'#4fa3e0', txt:'+50% SIZE'}, speed:{col:'#5ec27a', txt:'SPEED UP'}};
 const gateMats = {};
@@ -458,7 +458,7 @@ function setWidth(w){
   ROADTEX.repeat.set(2*WX/100, 1);
   outer.children.forEach(m => m.position.x = m.userData.sx*(WX + 5000 - 2));
   startGround.scale.x = k;
-  backHills = []; for (let x = -WX; x <= WX; x += 90) backHills.push({x, y:BACK + 50, h:50 + Math.random()*60});
+  backHills = []; for (let x = -WX; x <= WX; x += 90) backHills.push({x, y:BACK + 240, h:50 + Math.random()*60});
   const st = finish.userData.strip; st.geometry.dispose(); st.geometry = new THREE.PlaneGeometry(2*WX, 40, Math.round(60*k), 1).rotateX(-Math.PI/2); st.material.map.repeat.set(5*k, 1);
   finish.userData.banner.scale.x = k; finish.userData.poles.forEach(p => p.position.x = p.userData.sx*(WX - 40));
 }
@@ -720,8 +720,10 @@ const crunch = r => { const t = performance.now(); if (t - lastCrunch < 35) retu
 
 /* ---------- input ---------- */
 const MAXPULL = 46;
-// the slingshot pulls back further as it is upgraded (up to about twice as far) and for bigger rocks
-const maxPull = () => (MAXPULL + Math.max(0, rock.r - 10)*.6)*(1 + .03*L('power'));
+// the slingshot pulls back further as it is upgraded and for bigger rocks
+// each Slingshot tier adds a big step (35% of the base pull), and each level inside a tier a little more
+const pullK = () => { const n = S.up.power, t = gtier('power'), lv = t >= 5 ? MAXLV : n - t*MAXLV; return 1 + .35*t + .025*lv; };
+const maxPull = () => (MAXPULL + Math.max(0, rock.r - 10)*.6)*pullK();
 let steerDrag = null;
 cv.addEventListener('pointerdown', e => {
   audio(); cv.setPointerCapture(e.pointerId);
@@ -1067,7 +1069,7 @@ function render(dt){
   const hx = Math.cos(heading), hz = Math.sin(heading);
   const tall = camera.aspect < 1 ? 1.6 : 1, dist = (36 + r*3.3 + r*r*.012)*(tall > 1 ? 1.5 : 1), h = (17 + r*2 + r*r*.006)*tall*(tall > 1 ? 1.25 : 1);   // pulls back faster as the boulder grows, so a big one shows more of the town
   if (show && phase === 'aim'){ showStep(dt, rx, rz, r); }
-  else if (phase === 'aim'){ _want.set(rx*.3, 40 + r*1.7 + rz*.3, 95 + r*2.3 + rz*.9); _want.y += Math.max(0, H(_want.x, _want.z)); _look.set(rx*.2, 4 + r*.2, -110 - r); }
+  else if (phase === 'aim'){ _want.set(rx*.3, 40 + r*1.9 + rz*.5, 95 + r*3 + rz); _want.y += Math.max(0, H(_want.x, _want.z)); _look.set(rx*.2, 4 + r*.2, -110 - r + rz*.6); }
   else { const cx = rx - hx*dist, cz = rz - hz*dist; _want.set(cx, h + Math.max(gh, H(cx, cz), H((cx + rx)/2, (cz + rz)/2) + 4), cz); _look.set(rx + rock.vx*.15, r*.7 + gh, rz + hz*(40 + r*2.5)); }
   const f = 1 - Math.exp(-dt*(phase === 'aim' ? 6 : 4));
   camPos.lerp(_want, f); camLook.lerp(_look, 1 - Math.exp(-dt*6));

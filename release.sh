@@ -11,6 +11,8 @@ VER="$1"; NOTES="${2:-Update}"
 sed -i "s/const VERSION = '[^']*';/const VERSION = '$VER';/" src/game.js
 CODE=$(( $(grep -o 'versionCode="[0-9]*"' android/AndroidManifest.xml | grep -o '[0-9]*') + 1 ))
 sed -i "s/versionCode=\"[0-9]*\"/versionCode=\"$CODE\"/; s/versionName=\"[^\"]*\"/versionName=\"$VER\"/" android/AndroidManifest.xml
+# stop if the game code has a syntax error, so a broken build is never published
+node -e "new Function(require('fs').readFileSync('src/game.js','utf8'))" || { echo "game.js has a syntax error"; exit 1; }
 node build.js
 bash android/build.sh | tail -1
 mkdir -p dist && cp index.html dist/boulder-town.html && cp BoulderTown.apk dist/BoulderTown.apk
