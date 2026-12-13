@@ -1,16 +1,35 @@
 'use strict';
-const VERSION = '3.8';
+const VERSION = '3.9';
 const REPO = 'whiteli9htnin/boulder-town';
 const $ = s => document.querySelector(s);
 
 /* ---------- saved progress ---------- */
 const KEY = 'boulderTown';
-const DEF = {coins:0, up:{power:0,roll:0,start:0,gather:0,steer:0,boost:0,value:0}, best:{size:0,dist:0,coins:0}, sound:true, shake:true, shadows:true, runs:0, level:1, lvBest:0, saver:false, biome:0, lvs:{}, desertOpen:false};
+const DEF = {coins:0, up:{power:0,roll:0,start:0,gather:0,steer:0,boost:0,value:0}, best:{size:0,dist:0,coins:0,items:0}, sound:true, shake:true, shadows:true, runs:0, level:1, lvBest:0, saver:false, biome:0, lvs:{}, desertOpen:false, daily:null, seenHelp:false};
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}')); S.up = Object.assign({}, DEF.up, S.up); S.best = Object.assign({}, DEF.best, S.best); } catch(e){ S = JSON.parse(JSON.stringify(DEF)); }
 if (!S.upB){ S.upB = {0:S.up}; if (S.biome === 1){ S.up = Object.assign({}, DEF.up); S.upB[1] = S.up; } }   // older saves: what you had belongs to Green Valley
 else { for (const b in S.upB) S.upB[b] = Object.assign({}, DEF.up, S.upB[b]); S.up = S.upB[S.biome || 0] || (S.upB[S.biome || 0] = Object.assign({}, DEF.up)); }
+// each world has its own coins: older saves keep what they have in the world they are in, and other worlds start at 0
+if (!S.coinsB) S.coinsB = {};
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} };
+
+/* ---------- phones: iPhone Safari, home screen apps and Android ---------- */
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const STANDALONE = !!navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches);
+// ask the browser not to clear saved progress when the phone is low on space
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch(e){}
+// Safari only lets sound start inside a tap, and pauses it after a call or when the app goes to the background
+['touchend', 'click'].forEach(ev => addEventListener(ev, () => { if (S.sound) audio(); }, {passive:true}));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden){ save(); if (AC && AC.state === 'running') AC.suspend().catch(() => {}); }
+  else { dailyEnsure(); updDot(); }
+});
+addEventListener('pagehide', save);
+// Safari ignores user-scalable=no, so stop pinch zoom and double-tap zoom here
+['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), {passive:false}));
+let lastTouch = 0;
+document.addEventListener('touchend', e => { const t = Date.now(); if (t - lastTouch < 300 && !(e.target.closest && e.target.closest('button'))) e.preventDefault(); lastTouch = t; }, {passive:false});
 
 // desert names for the same upgrades
 const DNAME = {power:'Catapult', roll:'Sand glide', start:'Bigger start', gather:'Sand magnet', steer:'Dune steering', boost:'Speed pads', value:'Gold rush'};
@@ -300,6 +319,8 @@ function chunkAt(ci){ while (chunks.length <= ci) chunks.push(gen(chunks.length)
    ===================================================================== */
 THREE.ColorManagement.legacyMode = false;
 const cv = $('#c');
+cv.addEventListener('webglcontextlost', e => { e.preventDefault(); save(); }, false);
+cv.addEventListener('webglcontextrestored', () => location.reload(), false);
 let renderer;
 try { renderer = new THREE.WebGLRenderer({canvas:cv, antialias:true, powerPreference:'high-performance'}); }
 catch(e){
@@ -398,7 +419,7 @@ const DP = {
   tower: o => { const p = partsFor(Object.assign({}, o, {fac:DFAC[hv(o)*DFAC.length|0]}), 1), w = o.r*1.7, h = o.r*4; p.push(P('sph',0,h + 10,0,w*.6,w*.5,w*.6,'#d9a73a')); return p; },
   warehouse: o => partsFor(Object.assign({}, o, {wall:'#d9b483'}), 1),
   container: o => partsFor(Object.assign({}, o, {cols:o.cols.map((_, i) => WOOD[(hv(o)*3 + i)%3|0])}), 1),
-  crane: o => { const r = o.r, Y = '#d9a73a', K = '#3a3f46'; return [P('box',0,4,0,r*1.6,8,26,'#5a5f66'), P('box',0,26,-8,4,44,4,K), P('box',0,26,8,4,44,4,K),
+  crane: o => { const r = o.r, Y = '#d9a73a', K = '#3a3f46'; o.pj = true; o.ph = hv(o)*6.28; return [P('box',0,4,0,r*1.6,8,26,'#5a5f66'), P('box',0,26,-8,4,44,4,K), P('box',0,26,8,4,44,4,K),
     P('box',0,50,0,r*1.7,6,7,Y,.12), P('box',r*.82,42,0,8,20,8,Y), P('box',-r*.62,22,0,14,14,18,K), P('cyl',r*.86,20,0,1.4,36,1.4,'#222'),
     P('cyl',-r*.2,10,-22,14,20,14,'#7a7e84'), P('cyl',-r*.2,21,-22,14.6,1.4,14.6,'#a8323a')]; },
 };
@@ -447,6 +468,15 @@ function partsFor(o, base){
 }
 
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
+// oil pump: the beam rocks on its post, the horse head and pump rod ride with it, the weight swings opposite
+function pumpObj(o, dt){
+  o.ph += dt*1.6; const a = .2*Math.sin(o.ph), r = o.r, c = Math.cos(a), sn = Math.sin(a), p = o.parts;
+  p[3][8] = .12 + a;
+  const hx = .82*r*c + 8*sn, hy = 50 + .82*r*sn - 8*c; p[4][1] = hx; p[4][2] = hy; p[4][8] = a;
+  const top = hy - 10; p[6][1] = hx + .04*r; p[6][2] = (top + 2)/2; p[6][5] = Math.max(4, top - 2);
+  p[5][1] = -.62*r*c + 28*sn; p[5][2] = 50 - .62*r*sn - 28*c; p[5][8] = a;
+  placeObj(o);
+}
 function placeObj(o){
   if (!o.slots) return;
   const bob = o.run ? Math.abs(Math.sin(o.ph))*1.6 : 0;
@@ -668,9 +698,16 @@ const gemGeo = new THREE.OctahedronGeometry(1, 0);
 let lookNow = -1, gems = null, gemMats = [];
 function applyRockLook(force){
   const t = rockTier(); if (t === lookNow && !force) return false; lookNow = t;
+  // (force is used on travel, so the Desert skin swaps in and out)
   const L0 = LOOKS[t], col = rockMesh.geometry.attributes.color;
   const sp = SMOOTH[gtier('roll')].speck;
-  for (let i = 0; i < col.count; i++){ const b0 = .12 + rockN[i]*.012, sh = (b0 + (rockShade[i] - b0)*sp)*L0.bright; col.setXYZ(i, sh*L0.tint[0], sh*L0.tint[1], sh*L0.tint[2]); }
+  // in the Desert the boulder is warm sandstone with faint layers
+  const sand = S.biome === 1 && !L0.lava && !L0.master, SK = [1.48, 1.06, .64];
+  for (let i = 0; i < col.count; i++){
+    const b0 = .12 + rockN[i]*.012; let sh = (b0 + (rockShade[i] - b0)*sp)*L0.bright;
+    if (sand){ sh *= 1 + .11*Math.sin(rockDir[i*3 + 1]*21 + rockN[i]*1.5); col.setXYZ(i, sh*L0.tint[0]*SK[0], sh*L0.tint[1]*SK[1], sh*L0.tint[2]*SK[2]); }
+    else col.setXYZ(i, sh*L0.tint[0], sh*L0.tint[1], sh*L0.tint[2]);
+  }
   col.needsUpdate = true;
   rockMesh.material.emissive.set(L0.lava ? '#120300' : '#000000');
   const sm = SMOOTH[gtier('roll')];
@@ -815,7 +852,7 @@ function burst(x, z, y0, n, cols, sp, size){
 
 /* ---------- game state ---------- */
 const rock = {x:0, y:0, vx:0, vy:0, r:10, area:0};
-let inWater = false, phase = 'aim', shake = 0, stopT = 0, runCoins = 0, runItems = 0, maxDist = 0, lastZone = 0;
+let inWater = false, phase = 'aim', shake = 0, stopT = 0, runCoins = 0, runItems = 0, maxDist = 0, lastZone = 0, runGates = 0;
 let mult = 1, combo = 0, comboT = 0, bestBonus = 1;
 const comboMul = () => 1 + Math.min(4, Math.floor(combo/8))*.5;
 let aim = null, steer = 0, keys = {}, heading = -Math.PI/2;
@@ -827,11 +864,11 @@ function newRun(){
   for (const c of chunks) killChunk(c);
   setWidth(widthFor(S.level));
   runSeed = (Math.random()*1e9)|0; chunks = []; gateLast = {ci:-9, x:0}; pondCache.clear(); { const R = rng(runSeed); hs = [R()*6.28, R()*6.28, R()*6.28]; } liveLo = 0; liveHi = -1;
-  rock.x = 0; rock.y = 0; rock.vx = rock.vy = 0; rock.z = rock.vz = rock.peak = 0; sw = null; swRing.visible = false; finish.position.set(0, 0, -levelLen(S.level)*10); drape(finish.userData.strip.geometry, 0, -levelLen(S.level)*10, 1.5);
+  rock.x = 0; rock.y = 0; rock.vx = rock.vy = 0; rock.z = rock.vz = rock.peak = 0; rock.hill = false; rock.gh = null; rock.gv = 0; sw = null; swRing.visible = false; finish.position.set(0, 0, -levelLen(S.level)*10); drape(finish.userData.strip.geometry, 0, -levelLen(S.level)*10, 1.5);
   rock.r = 10 + 2*L('start'); rock.area = Math.PI*rock.r*rock.r;
   rockMesh.quaternion.identity();
   phase = 'aim'; stopT = 0; runCoins = 0; runItems = 0; maxDist = 0; lastZone = 0; aim = null; heading = -Math.PI/2;
-  mult = 1; combo = 0; comboT = 0; bestBonus = 1;
+  mult = 1; combo = 0; comboT = 0; bestBonus = 1; runGates = 0; dailyEnsure();
   sling.visible = true; band.visible = true;
   objK = 1; objKSet = 0; updateLive(); updObjK(true); spawnBack();
   $('#hint').textContent = 'Drag down to pull back, sideways to aim, then let go'; $('#hint').style.opacity = 1;
@@ -841,7 +878,13 @@ function newRun(){
 
 /* ---------- sound ---------- */
 let AC = null;
-function audio(){ if (!AC){ try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){} } if (AC && AC.state === 'suspended') AC.resume(); return AC; }
+function audio(){
+  if (!AC){ try { AC = new (window.AudioContext || window.webkitAudioContext)();
+    const b = AC.createBuffer(1, 1, 22050), n = AC.createBufferSource(); n.buffer = b; n.connect(AC.destination); n.start(0);   // unlocks sound on older iPhones
+  } catch(e){} }
+  if (AC && AC.state !== 'running' && !document.hidden) AC.resume().catch(() => {});
+  return AC;
+}
 let lastCrunch = 0;
 function noise(dur, freq, vol){
   if (!S.sound) return; const a = audio(); if (!a) return;
@@ -926,6 +969,7 @@ function step(dt){
         placeObj(o);
       }
       else if (o.t === 'coin' && o.slots){ o.a += dt*4; placeObj(o); }
+      else if (o.pj && o.slots && S.biome === 1 && Math.abs(o.y - rock.y) < 2400) pumpObj(o, dt);   // only the pumps you can see
       if (o.cool) o.cool = Math.max(0, o.cool - dt);
     }
   }
@@ -940,9 +984,10 @@ function step(dt){
     if (air){
       // flying: no rolling friction or hills; fall back down and hit the ground with a shockwave
       const g = 900*Math.sqrt(1 + rock.r/60);
-      rock.vz -= g*dt; rock.z += rock.vz*dt; rock.peak = Math.max(rock.peak, rock.z);
+      // height is kept above sea level, so flying off a crest over a valley carries you high above the ground
+      rock.vz -= g*(rock.hill ? HILLG : 1)*dt; rock.ab += rock.vz*dt; rock.z = rock.ab - H(rock.x, rock.y); rock.peak = Math.max(rock.peak, rock.z);
       fwd = Math.max(0, fwd - 8*dt);
-      if (rock.z <= 0){ rock.z = 0; rock.vz = 0; shockwave(rock.peak); rock.peak = 0; }
+      if (rock.z <= 0){ rock.z = 0; rock.vz = 0; if (rock.peak > 14) shockwave(rock.peak); else noise(.15, 500, .2); rock.peak = 0; rock.hill = false; rock.gh = null; rock.gv = 0; }
     } else {
     const A = Math.max(1.6, 22*Math.pow(.87, L('roll'))), B = Math.max(.014, .09*Math.pow(.92, L('roll')));
     const drag = rock.r*.35*Math.pow(.96, L('roll'));   // a bigger rock is heavier to keep rolling
@@ -1030,6 +1075,20 @@ function step(dt){
         }
       }
     }
+    // hills: rush up a slope and over the top fast enough and the ground falls away, so the boulder flies.
+    // Off a hill the pull down is lighter (HILLG) so the jumps feel big.
+    if (!(rock.z > 0) && rock.vz <= 0){
+      const gNow = H(rock.x, rock.y);
+      if (rock.gh != null && dt > 0){
+        const vg = (gNow - rock.gh)/dt, gk = 900*Math.sqrt(1 + rock.r/60)*HILLG;
+        if (rock.gv > 45 && vg < rock.gv - gk*dt && !inPond(rock.x, rock.y)){
+          rock.vz = Math.min(480, rock.gv*1.2); rock.ab = gNow + .01; rock.z = .01; rock.peak = 0; rock.hill = true;
+          if (rock.gv > 120) popup('Airborne!', rock.x, rock.r*2.6 + 14, rock.y, true);
+        }
+        rock.gv = vg;
+      }
+      rock.gh = gNow;
+    }
     const dist = Math.max(0, -rock.y); maxDist = Math.max(maxDist, dist);
     if (maxDist >= levelLen(S.level)*10){ finishLevel(); return; }
     const zi = zoneAt(dist);
@@ -1050,11 +1109,12 @@ function step(dt){
   PADTEX.offset.y -= dt*1.2;
   if (phase === 'roll') flushPops(dt); else popSum = 0;
 }
+const HILLG = .4;
 function launch(o){
   o.cool = 2;
   const fwd = -rock.vy, k = Math.sqrt(1 + rock.r/60);
   const bk = o.boost ? 1.5 : 1;
-  rock.vz = Math.min(760, Math.max(170, 120 + fwd*.45))*k*bk; rock.z = .01; rock.peak = 0;
+  rock.vz = Math.min(760, Math.max(170, 120 + fwd*.45))*k*bk; rock.z = .01; rock.ab = H(rock.x, rock.y) + .01; rock.peak = 0; rock.hill = false;
   rock.vy = -Math.min(MAXSPD, o.boost ? fwd*1.4 + 200 : fwd*1.08 + 40);
   popup(o.boost ? 'Super jump!' : 'Jump!', rock.x, rock.r*2.6 + 14, rock.y, true);
   if (o.boost) burst(o.x, o.y, 10, 30, ['#f2c22e', '#ffffff', '#e0402a'], 180, 3);
@@ -1085,6 +1145,7 @@ function shockwave(hp){
   sw = {x:rock.x, z:rock.y, R, t:0};
   burst(rock.x, rock.y, 4, 30, ['#cfc3a8', '#ffffff', '#a89b80'], 160 + R, 3 + rock.r*.08);
   addShake(4 + Math.min(8, hp*.04)); noise(.6, 380, .5); tone(110, 40, .5, .3, 'sine');
+  dprog('jump', Math.round(hp)/10); dprog('shock', n);
   popup(n ? 'Shockwave! ' + n + ' smashed' : 'Thud!', rock.x, rock.r*3.6 + 30, rock.y, true);
   if (runCoins - before > 0){ popSum = 0; popup('+' + (runCoins - before).toLocaleString(), rock.x, rock.r*2.2 + 8, rock.y, true); }
 }
@@ -1093,6 +1154,7 @@ function gain(v, x, y, r){
   const cm = comboMul(); if (cm > before) popup('Combo ×' + cm, rock.x, rock.r*2.6 + 10, rock.y, true);
   const got = Math.round(v*mult*cm*coinMul()); runCoins += got; runItems++;
   bestBonus = Math.max(bestBonus, mult*cm);
+  dprog('items', runItems); dprog('combo', cm);
   popSum += got;
 }
 // coins from flattened things are added up and shown as one number every third of a second
@@ -1104,6 +1166,7 @@ function useGate(o){
   if (k === 'x2' || k === 'x3'){ mult = Math.min(MAXMULT, mult*(k === 'x2' ? 2 : 3)); msg = 'Coins ×' + mult + (mult >= MAXMULT ? ' (max)' : ''); }
   else if (k === 'grow'){ if (rock.r < MAXR){ rock.area = Math.min(rock.area*1.5, Math.PI*MAXR*MAXR); rock.r = Math.sqrt(rock.area/Math.PI); } msg = 'Bigger rock'; }
   else { const sp = Math.hypot(rock.vx, rock.vy), ns = Math.max(sp, Math.min(sp*1.4 + 150, 2600)); rock.vx *= ns/sp; rock.vy *= ns/sp; msg = 'Speed up'; }
+  runGates++; dprog('gates', runGates);
   popup(msg, rock.x, rock.r*2.6 + 14, rock.y, true);
   tone(500, 1000, .18, .15, 'triangle'); setTimeout(() => tone(750, 1500, .2, .12, 'triangle'), 90);
   burst(o.x, o.y, 40, 30, [GATES[k].col, '#ffffff'], 120, 3);
@@ -1125,7 +1188,7 @@ function endRun(cleared){
   S.coins += runCoins; S.runs++;
   const size = rock.r*2/10, dist = maxDist/10;
   const newSize = size > S.best.size, newDist = dist > S.best.dist;
-  S.best.size = Math.max(S.best.size, size); S.best.dist = Math.max(S.best.dist, dist); S.best.coins = Math.max(S.best.coins, runCoins);
+  S.best.size = Math.max(S.best.size, size); S.best.dist = Math.max(S.best.dist, dist); S.best.coins = Math.max(S.best.coins, runCoins); S.best.items = Math.max(S.best.items || 0, runItems);
   save(); updateHud();
   $('#sSize b').textContent = fmtM(size); $('#sDist b').textContent = fmtDist(dist);
   $('#sSize').classList.toggle('new', newSize); $('#sDist').classList.toggle('new', newDist);
@@ -1321,7 +1384,7 @@ function updateHud(){
   setT('#cDist', fmtDist(maxDist/10));
   setT('#cEarn', fmtN(runCoins));
   const bonus = mult*comboMul(); setP('#chipMult', 'hidden', bonus <= 1); setT('#cMult', '×' + (Math.round(bonus*10)/10));
-  if (phase === 'roll') setT('#status', `Level ${S.level} · ${ZONES[lastZone].name}`);
+  if (phase === 'roll'){ setT('#status', `Level ${S.level} · ${ZONES[lastZone].name}`); dprog('dist', maxDist/10); dprog('size', rock.r*2/10); dprog('coins', runCoins); }
   else if (phase === 'aim') setT('#status', `Level ${S.level} · ${levelLen(S.level).toLocaleString()} m to the finish`);
   const p = phase === 'over' ? 1 : Math.min(1, maxDist/(levelLen(S.level)*10));
   if (phase !== 'over'){ setP('#progFill', 'height', (Math.round(p*1000)/10) + '%'); setP('#progBest', 'bottom', ((S.lvBest || 0)*100) + '%'); setP('#progBest', 'hidden', !S.lvBest); setT('#progLv', String(S.level)); }
@@ -1329,11 +1392,12 @@ function updateHud(){
   setT('#spdNum', String(kmh)); setP('#spdArc', 'strokeDashoffset', String(Math.round(188*(1 - Math.min(1, kmh/720)))));
   setP('#hud2', 'on', phase === 'roll');
 }
-function showSheet(id){ hideSheets(); $(id).classList.add('show'); if (id === '#shopSheet') renderShop(); if (id === '#setSheet') renderSettings(); }
+function showSheet(id){ hideSheets(); $(id).classList.add('show'); if (id === '#shopSheet') renderShop(); if (id === '#setSheet') renderSettings(); if (id === '#dailySheet') renderDaily(); }
 function hideSheets(){ document.querySelectorAll('.sheet').forEach(s => s.classList.remove('show')); }
 function travel(b){
   if (b === S.biome || (b === 1 && !S.desertOpen)) return;
   S.lvs[S.biome] = {level:S.level, lvBest:S.lvBest};
+  S.coinsB[S.biome] = S.coins; S.coins = S.coinsB[b] || 0;
   S.biome = b; const L0 = S.lvs[b] || {level:1, lvBest:0}; S.level = L0.level; S.lvBest = L0.lvBest;
   S.up = S.upB[b] || (S.upB[b] = Object.assign({}, DEF.up)); applyRockLook(true); applyGear();
   save(); hideSheets(); newRun(); toast('Welcome to ' + W().name);
@@ -1343,7 +1407,7 @@ function renderWorlds(){
   const card = $('#worldShop'), other = S.biome === 1 ? 0 : 1;
   card.hidden = !S.desertOpen;
   if (S.desertOpen){ $('#worldT').textContent = other === 1 ? 'The Desert is open' : 'You are in the Desert';
-    $('#worldM').textContent = other === 1 ? 'Everything there pays 3× coins. It has its own upgrades to earn, starting fresh.' : 'Things here pay 3× coins and have their own upgrades. Green Valley keeps yours.';
+    $('#worldM').textContent = other === 1 ? 'Everything there pays 3× coins. It has its own coins and upgrades, starting from zero.' : 'Things here pay 3× coins, with their own coins and upgrades. Green Valley keeps yours.';
     $('#worldGo').textContent = other === 1 ? 'Travel' : 'Go back'; }
   $('#worlds').innerHTML = WORLDS.map((w, i) => {
     const here = i === S.biome, open = i === 0 || S.desertOpen, lv = here ? S.level : (S.lvs[i] || {level:1}).level;
@@ -1386,8 +1450,79 @@ function renderSettings(){
   renderWorlds();
   $('#sndSw').classList.toggle('on', S.sound); $('#shkSw').classList.toggle('on', S.shake); $('#shdSw').classList.toggle('on', S.shadows); $('#batSw').classList.toggle('on', !!S.saver);
   $('#verNow').textContent = 'Boulder Town ' + VERSION;
+  $('#iosAdd').hidden = !(IOS && !STANDALONE && location.protocol.startsWith('http'));
   $('#records').innerHTML = `Biggest rock: <b style="color:var(--text)">${fmtM(S.best.size)}</b><br>Farthest roll: <b style="color:var(--text)">${fmtDist(S.best.dist)}</b><br>Best run: <b style="color:var(--text)">${S.best.coins.toLocaleString()} coins</b> · Runs: ${S.runs}`;
 }
+/* ---------- daily chest and challenges ----------
+   A free chest once a day (bigger each day in a row, up to 7) and three challenges that change at midnight.
+   Targets and rewards follow your own records, so they stay a fair stretch as you get stronger. */
+const today = () => { const d = new Date(); return d.getFullYear()*10000 + (d.getMonth() + 1)*100 + d.getDate(); };
+const dayNo = k => Math.round(Date.UTC(k/10000|0, ((k/100|0)%100) - 1, k%100)/864e5);
+const nice = n => { const p = Math.pow(10, Math.max(0, Math.floor(Math.log10(Math.max(1, n))) - 1)); return Math.max(1, Math.round(n/p)*p); };
+const CH_T = {
+  items: {txt:n => `Flatten ${n.toLocaleString()} things in one run`, tgt:() => nice(Math.max(40, (S.best.items || 80)*.75))},
+  dist:  {txt:n => `Roll ${fmtDist(n)} in one run`,                   tgt:() => nice(Math.max(150, S.best.dist*.8))},
+  coins: {txt:n => `Earn ${fmtN(n)} coins in one run`,                tgt:() => nice(Math.max(150, S.best.coins*.7))},
+  size:  {txt:n => `Grow to ${fmtM(n)} across`,                       tgt:() => Math.max(3, Math.round(S.best.size*.85))},
+  jump:  {txt:n => `Jump ${n} m high off a ramp`,                     tgt:R => 4 + (R()*5|0)},
+  shock: {txt:n => `Flatten ${n} things with one landing`,            tgt:R => 4 + (R()*8|0)},
+  gates: {txt:n => `Go through ${n} bonus signs in one run`,          tgt:() => S.best.dist > 1500 ? 3 : 2},
+  combo: {txt:n => `Reach a ×${n} combo`,                             tgt:R => R() < .5 ? 2 : 2.5},
+};
+const fmtV = (k, v) => k === 'dist' ? fmtDist(v) : k === 'size' || k === 'jump' ? fmtM(v) : k === 'combo' ? '×' + v : k === 'coins' || k === 'items' ? fmtN(v) : String(v);
+const rewardBase = () => Math.max(120, S.best.coins*.3);
+const chestAmt = st => nice(Math.max(150, S.best.coins*.4)*(1 + .25*(Math.min(7, st) - 1)));
+function dailyEnsure(){
+  const d = today(); if (S.daily && S.daily.day === d) return;
+  const old = S.daily || {}, R = rng(d*7 + 13);
+  const pool = Object.keys(CH_T).filter(k => k !== 'gates' || S.best.dist >= 800), ch = [];
+  while (ch.length < 3){ const k = pool.splice(R()*pool.length|0, 1)[0]; ch.push({k, n:CH_T[k].tgt(R), p:0, done:false, got:false, rw:nice(rewardBase()*(.8 + R()*.4))}); }
+  S.daily = {day:d, ch, chestDay:old.chestDay || 0, streak:old.streak || 0};
+  save(); updDot();
+}
+const nextStreak = () => { const D = S.daily; return D.chestDay && dayNo(D.day) - dayNo(D.chestDay) === 1 ? D.streak + 1 : 1; };
+function updDot(){ const D = S.daily; $('#dayDot').hidden = !D || !(D.chestDay !== D.day || D.ch.some(c => c.done && !c.got)); }
+function dprog(k, v){
+  const D = S.daily; if (!D) return;
+  for (const c of D.ch){
+    if (c.k !== k || c.done || !(v > c.p)) continue;
+    c.p = v;
+    if (v >= c.n){ c.done = true; save(); updDot(); toast('Challenge done! Claim it in Daily');
+      tone(660, 1320, .2, .14, 'triangle'); setTimeout(() => tone(880, 1760, .25, .12, 'triangle'), 120); }
+  }
+}
+function renderDaily(){
+  dailyEnsure(); const D = S.daily, can = D.chestDay !== D.day, st = can ? nextStreak() : D.streak;
+  $('#dayCoins').textContent = fmtN(S.coins);
+  $('#chestMsg').textContent = can ? `Day ${st} streak · +${fmtN(chestAmt(st))} coins` : `Opened. Come back tomorrow for day ${D.streak + 1}.`;
+  $('#streak').innerHTML = Array.from({length:7}, (_, i) => `<i class="${i < Math.min(7, can ? st - 1 : D.streak) ? 'on' : ''}"></i>`).join('');
+  $('#chestGo').disabled = !can; $('#chestGo').classList.toggle('primary', can); $('#chestGo').textContent = can ? 'Open' : 'Opened';
+  $('#chs').innerHTML = D.ch.map((c, i) => `<div class="row ${c.got ? 'claimed' : c.done ? 'done' : ''}"><div class="grow"><b>${CH_T[c.k].txt(c.n)}</b>
+    <div class="mute">${c.got ? 'Claimed' : c.done ? 'Done!' : 'Best today: ' + fmtV(c.k, Math.round(c.p*10)/10)} · +${fmtN(c.rw)} coins</div>
+    <div class="bar"><i style="width:${Math.min(100, c.p/c.n*100)}%"></i></div></div>
+    <button data-i="${i}" class="${c.done && !c.got ? 'primary' : ''}" ${c.done && !c.got ? '' : 'disabled'}>${c.got ? 'Claimed' : 'Claim'}</button></div>`).join('');
+  $('#chs').querySelectorAll('button').forEach(b => b.onclick = () => {
+    const c = D.ch[+b.dataset.i]; if (!c.done || c.got) return;
+    c.got = true; S.coins += c.rw; save(); updateHud(); updDot(); renderDaily(); toast('+' + c.rw.toLocaleString() + ' coins');
+    tone(900, 1800, .15, .12, 'sine'); setTimeout(() => tone(1200, 2400, .2, .1, 'sine'), 90);
+  });
+  const now = new Date(), mid = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), m = Math.max(1, Math.round((mid - now)/6e4));
+  $('#dayNext').textContent = `New challenges in ${m >= 60 ? (m/60|0) + 'h ' : ''}${m%60}m`;
+}
+$('#chestGo').onclick = () => {
+  const D = S.daily; if (!D || D.chestDay === D.day) return;
+  const st = nextStreak(), amt = chestAmt(st);
+  D.chestDay = D.day; D.streak = st; save(); $('#chestGo').disabled = true;
+  $('#chest').classList.remove('shake'); void $('#chest').offsetWidth; $('#chest').classList.add('shake');
+  tone(300, 600, .15, .12, 'triangle'); setTimeout(() => tone(400, 800, .15, .12, 'triangle'), 200); setTimeout(() => tone(500, 1000, .15, .12, 'triangle'), 400);
+  setTimeout(() => { S.coins += amt; save(); updateHud(); updDot(); renderDaily(); toast('+' + amt.toLocaleString() + ' coins');
+    tone(700, 1400, .3, .15, 'triangle'); setTimeout(() => tone(1050, 2100, .4, .12, 'triangle'), 120); }, 700);
+};
+$('#dayBtn').onclick = () => showSheet('#dailySheet');
+$('#dayClose').onclick = () => { hideSheets(); if (phase === 'over') newRun(); };
+const closeHelp = () => { S.seenHelp = true; save(); hideSheets(); };
+$('#helpGo').onclick = closeHelp; $('#helpClose').onclick = closeHelp;
+$('#helpBtn').onclick = () => showSheet('#helpSheet');
 $('#shopBtn').onclick = () => showSheet('#shopSheet');
 $('#setBtn').onclick = () => showSheet('#setSheet');
 $('#endShop').onclick = () => showSheet('#shopSheet');
@@ -1400,7 +1535,7 @@ $('#sndSw').onclick = () => { S.sound = !S.sound; save(); renderSettings(); };
 $('#shkSw').onclick = () => { S.shake = !S.shake; save(); renderSettings(); };
 $('#batSw').onclick = () => { S.saver = !S.saver; save(); applyPixels(); resize(); const n = S.saver ? 1024 : 2048; sun.shadow.mapSize.set(n, n); if (sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map = null; } renderSettings(); };
 $('#shdSw').onclick = () => { S.shadows = !S.shadows; save(); applyShadows(); renderSettings(); };
-$('#reset').onclick = () => { if (confirm('Clear all coins, upgrades and records? This cannot be undone.')){ const k = S.sound; S = JSON.parse(JSON.stringify(DEF)); S.sound = k; S.upB = {0:S.up}; ZONES = ZONES_GREEN; save(); applyRockLook(); applyGear(); renderSettings(); newRun(); toast('Progress cleared'); } };
+$('#reset').onclick = () => { if (confirm('Clear all coins, upgrades and records? This cannot be undone.')){ const k = S.sound; S = JSON.parse(JSON.stringify(DEF)); S.sound = k; S.upB = {0:S.up}; S.coinsB = {}; ZONES = ZONES_GREEN; save(); applyRockLook(); applyGear(); renderSettings(); newRun(); toast('Progress cleared'); } };
 let tt; function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2000); }
 
 /* ---------- self-update from GitHub releases ---------- */
@@ -1457,4 +1592,6 @@ function frame(t){
 }
 applyShadows();
 newRun();
+if (!S.seenHelp){ if (S.runs > 0){ S.seenHelp = true; save(); } else showSheet('#helpSheet'); }
+updDot();
 requestAnimationFrame(frame);

@@ -21,3 +21,6 @@ To publish a new version: `./release.sh 2.1 "What changed"`
 `android/` wraps the same `index.html` in a full-screen WebView (`com.bouldertown.app`). `bash android/build.sh` builds and signs `BoulderTown.apk` without Gradle, using the tools in `~/android-tools`. The signing key stays on the PC and is never committed. Inside the app, Settings > Check now looks at GitHub Releases, downloads the new APK and opens the installer.
 
 To install: on the phone, open the latest release at https://github.com/whiteli9htnin/boulder-town/releases/latest, tap `BoulderTown.apk`, and allow installs from your browser when Android asks.
+
+## iPhone
+The game runs in Safari from GitHub Pages: open https://whiteli9htnin.github.io/boulder-town/ on the iPhone, tap Share, then Add to Home Screen. It then opens full screen with its own icon, keeps progress on the phone, and reloads itself when a new release is out (Settings > Check now). `release.sh` pushes `index.html`, so Pages serves each new version.
