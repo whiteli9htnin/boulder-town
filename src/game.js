@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '4.0';
+const VERSION = '4.1';
 const REPO = 'whiteli9htnin/boulder-town';
 const $ = s => document.querySelector(s);
 
@@ -87,10 +87,12 @@ const T = {
   ferris:{r:70,v:420}, tent:{r:34,v:60}, stall:{r:14,v:18}, pine:{r:14,v:12}, cabin:{r:40,v:75}, logs:{r:12,v:8}, deer:{r:9,v:9,walk:70},
   turbine:{r:26,v:300}, solar:{r:22,v:28}, rocket:{r:44,v:650}, dish:{r:34,v:180}, hangar:{r:80,v:200},
   watertower:{r:24,v:60}, wagon:{r:18,v:24}, tumbleweed:{r:6,v:3,walk:90}, trex:{r:70,v:500}, digtent:{r:26,v:40}, bones:{r:8,v:6},
-  suntower:{r:36,v:380}, pyramid:{r:120,v:900}, obelisk:{r:12,v:40}, legend:{r:110,v:20000}
+  suntower:{r:36,v:380}, pyramid:{r:120,v:900}, obelisk:{r:12,v:40}, legend:{r:110,v:20000}, warn:{r:0,v:0}
 };
-// the end of the road: 20 km out, in every world
+// the end of the world: 20 km out, in every world
 const ENDD = 200000;
+// ...and 160 m past it the ground simply stops: the edge of the world (on a section boundary)
+const EDGE = 336*600, WARN = 180000;
 const ZONES_GREEN = [
   {name:'Farmland', from:0,     ground:'#5f9a3c', ground2:'#4f8731'},
   {name:'Suburbs',  from:2000,  ground:'#55903c', ground2:'#467d33'},
@@ -101,7 +103,7 @@ const ZONES_GREEN = [
   {name:'Pine Forest', from:70000, ground:'#4c7a3a', ground2:'#436e33', gen:'forest'},
   {name:'The Wind Farm', from:110000, ground:'#7aa04a', ground2:'#6e9442', gen:'wind'},
   {name:'The Space Center', from:160000, ground:'#8a8e92', ground2:'#7e8286', gen:'space', big:['hangar','dish','rocket','hangar','dish','rocket']},
-  {name:'The End of the Road', from:ENDD, ground:'#9ab070', ground2:'#8fa566', gen:'end'},
+  {name:'The End of the World', from:ENDD, ground:'#9ab070', ground2:'#8fa566', gen:'end'},
 ];
 const ZONES_DESERT = [
   {name:'The Dunes',      from:0,     ground:'#dcbb7e', ground2:'#d0ac6c'},
@@ -113,12 +115,12 @@ const ZONES_DESERT = [
   {name:'The Dinosaur Dig', from:70000, ground:'#c99868', ground2:'#bd8c5e', gen:'dig'},
   {name:'Solar Valley', from:110000, ground:'#d8c090', ground2:'#ccb484', gen:'solar'},
   {name:'The Pyramids', from:160000, ground:'#e0c488', ground2:'#d4b87c', gen:'pyramid'},
-  {name:'The End of the Road', from:ENDD, ground:'#e6d0a0', ground2:'#dac494', gen:'end'},
+  {name:'The End of the World', from:ENDD, ground:'#e6d0a0', ground2:'#dac494', gen:'end'},
 ];
 // colors of the sky and land around the course in each world
 const WORLDS = [
-  {name:'Green Valley', zones:ZONES_GREEN, amp:[46, 40, 30, 18, 10, 14, 40, 26, 8, 4], sky:'#a9d3f0', hemiG:'#5a7a44', outer:'#3f6a30', start:'#56903a', hill:['#3d6b30', '#477a36'], back:'#3d6b30'},
-  {name:'The Desert', zones:ZONES_DESERT, amp:[64, 48, 34, 20, 12, 18, 30, 14, 36, 4], sky:'#f0dcb4', hemiG:'#a88456', outer:'#c79c62', start:'#d6b37a', hill:['#c4884e', '#b57a44'], back:'#b97f4a'},
+  {name:'Green Valley', zones:ZONES_GREEN, amp:[46, 40, 30, 18, 10, 14, 40, 26, 8, 1], sky:'#a9d3f0', hemiG:'#5a7a44', outer:'#3f6a30', start:'#56903a', hill:['#3d6b30', '#477a36'], back:'#3d6b30'},
+  {name:'The Desert', zones:ZONES_DESERT, amp:[64, 48, 34, 20, 12, 18, 30, 14, 36, 1], sky:'#f0dcb4', hemiG:'#a88456', outer:'#c79c62', start:'#d6b37a', hill:['#c4884e', '#b57a44'], back:'#b97f4a'},
 ];
 let ZONES = ZONES_GREEN;
 const W = () => WORLDS[S.biome] || WORLDS[0];
@@ -146,7 +148,7 @@ const smooth = (a, b, v) => { const t = clamp((v - a)/(b - a), 0, 1); return t*t
 let hs = [0, 0, 0];
 const pondCache = new Map();
 function pondsFor(ci){
-  if (ci < 1) return [];
+  if (ci < 1 || ci*CH >= ENDD - CH) return [];
   let p = pondCache.get(ci); if (p) return p;
   const R = rng(runSeed*31 + ci*7717), top = -(ci+1)*CH, zi = zoneAt(ci*CH), road = zi > 0 ? top + CH/2 : null;
   p = [];
@@ -165,6 +167,7 @@ function pondsFor(ci){
 }
 function hillH(x, z){
   const d = -z, AMP = W().amp;
+  if (d >= EDGE - 200) return 0;   // flat run-up to the edge, and nothing past it
   let amp = AMP[0]; for (let i = 1; i < ZONES.length; i++) amp += (AMP[i] - AMP[i-1])*smooth(ZONES[i].from - 300, ZONES[i].from + 300, d);   // eases between zones, no steps
   amp *= smooth(250, 900, d);
   if (!amp) return 0;
@@ -191,10 +194,17 @@ function add(c, t, x, y, extra){
 }
 function clearOf(c, x, y, r){ for (const o of c.objs) if (o.t !== 'pad' && o.t !== 'gate' && o.t !== 'ramp' && Math.hypot(o.x-x, o.y-y) < o.r + r) return false; return true; }
 
+const WARNS = ['TURN BACK NOW', 'DANGER AHEAD', 'TURN BACK NOW', 'WORLD ENDS AHEAD', 'GO BACK', 'TURN BACK NOW', 'YOU HAVE BEEN WARNED', 'NO, SERIOUSLY', 'TURN BACK NOW', 'LAST CHANCE'];
 function gen(ci){
   const R = rng(runSeed * 7919 + ci * 104729);
   const top = -(ci+1)*CH, bot = -ci*CH, d = ci*CH, zi = zoneAt(d);
   const c = {ci, top, bot, zi, road:null, objs:[], meshes:null, live:false};
+  if (d >= EDGE){ c.void = true; return c; }   // past the edge of the world there is nothing at all
+  // the last 2 km: warning signs on both sides, more urgent the closer you get
+  if (d >= WARN){
+    const k = Math.min(WARNS.length - 1, Math.floor((d - WARN)/(EDGE - WARN)*WARNS.length));
+    for (const sd of [-1, 1]) c.objs.push({t:'warn', x:sd*(140 + R()*260), y:top + 100 + R()*(CH - 200), r:0, txt:d >= ENDD ? pick(R, ['TURN BACK NOW', 'LAST CHANCE', 'THE EDGE IS NEAR']) : WARNS[Math.max(0, k - (R() < .5 ? 1 : 0))], dead:false});
+  }
   const rx = () => -WX + 30 + R()*(WX*2-60), ry = () => top + 20 + R()*(CH-40);
   const scatter = (t, n, ex) => { for (let i = 0; i < n; i++){ const x = rx(), y = ry(); if (ci === 0 && y > -220 && Math.abs(x) < 160) continue; if (clearOf(c, x, y, T[t].r)) add(c, t, x, y, Object.assign({a:R()*6.28}, ex ? ex(R) : {})); } };
   const fenceLine = (x1, x2, y) => { for (let x = x1; x <= x2; x += 26) add(c, 'fence', x, y, {a:0}); };
@@ -651,7 +661,7 @@ const startGround = new THREE.Mesh(new THREE.PlaneGeometry(2*WX, BACK + 300).rot
 function applyWorld(){
   const w = W(); ZONES = w.zones;
   SKY.set(w.sky); scene.background = SKY; scene.fog.color.copy(SKY);
-  hemi.groundColor.set(w.hemiG); outerMat.color.set(w.outer); startGround.material.color.set(w.start);
+  hemi.groundColor.set(w.hemiG); outerMat.color.set(w.outer); if (typeof cliffMat !== 'undefined'){ cliffMat.color.set(S.biome === 1 ? '#9a6a3a' : '#5a4632'); cliffLip.material.color.set(w.outer); } startGround.material.color.set(w.start);
   document.documentElement.style.setProperty('--world', w.sky);
 }
 startGround.position.set(0, 0, (BACK + 300)/2); startGround.receiveShadow = true; scene.add(startGround);
@@ -684,12 +694,42 @@ function gateMesh(o){
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, w*96/256), gateMat(o.kind)); panel.position.y = h - w*48/256 + 3*s; g.add(panel);
   o.mesh = g; placeGate(o); return g;
 }
+// yellow and black warning boards on two posts, facing the boulder
+const warnMats = {};
+function warnMat(txt){
+  if (warnMats[txt]) return warnMats[txt];
+  const c = document.createElement('canvas'); c.width = 512; c.height = 224; const x = c.getContext('2d');
+  x.fillStyle = '#f2c22e'; x.fillRect(0, 0, 512, 224);
+  for (let i = -2; i < 22; i++){ x.fillStyle = '#16171a'; x.beginPath(); x.moveTo(i*28, 0); x.lineTo(i*28 + 14, 0); x.lineTo(i*28 - 6, 26); x.lineTo(i*28 - 20, 26); x.fill();
+    x.beginPath(); x.moveTo(i*28, 198); x.lineTo(i*28 + 14, 198); x.lineTo(i*28 - 6, 224); x.lineTo(i*28 - 20, 224); x.fill(); }
+  x.fillStyle = '#16171a'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  let f = 82; do { x.font = `900 ${f}px Segoe UI, Roboto, sans-serif`; f -= 4; } while (x.measureText(txt).width > 470 && f > 30);
+  const words = txt.split(' '); if (f < 56 && words.length > 2){ const m = Math.ceil(words.length/2); x.font = '900 60px Segoe UI, Roboto, sans-serif'; x.fillText(words.slice(0, m).join(' '), 256, 82); x.fillText(words.slice(m).join(' '), 256, 146); }
+  else x.fillText(txt, 256, 114);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+  return warnMats[txt] = new THREE.MeshBasicMaterial({map:t, side:THREE.DoubleSide, fog:true});
+}
+const warnPost = stdMat({color:'#3a3d42'});
+function warnMesh(o){
+  const g = new THREE.Group(), w = 150, hb = w*224/512, k = Math.max(1.4, objK*1.2);
+  for (const sx of [-1, 1]){ const p = new THREE.Mesh(new THREE.BoxGeometry(5, 70 + hb, 5), warnPost); p.position.set(sx*w*.36, (70 + hb)/2, -1); p.castShadow = true; g.add(p); }
+  const b = new THREE.Mesh(new THREE.PlaneGeometry(w, hb), warnMat(o.txt)); b.position.y = 70 + hb/2; g.add(b);
+  g.scale.setScalar(k); g.position.set(o.x, H(o.x, o.y), o.y); return g;
+}
+// the edge of the world: a rock cliff dropping into empty sky
+const cliffMat = stdMat({color:'#5a4632'});
+const cliff = new THREE.Mesh(new THREE.BoxGeometry(30000, 6000, 60), cliffMat); cliff.position.set(0, -3000.5, -EDGE + 30); scene.add(cliff);
+const cliffLip = new THREE.Mesh(new THREE.BoxGeometry(30000, 14, 62), stdMat({color:'#3f6a30'})); cliffLip.position.set(0, -7, -EDGE + 30); scene.add(cliffLip);
+// rock layers down the cliff face
+for (const [y, hh, c] of [[-40, 26, '#7a5c40'], [-130, 40, '#4a3828'], [-260, 30, '#6a5038'], [-420, 60, '#3e3022'], [-700, 50, '#5a4430']]){ const m = new THREE.Mesh(new THREE.BoxGeometry(30000, hh, 4), stdMat({color:c})); m.position.set(0, y, -EDGE - 1); cliff.add(m); m.position.set(0, y + 3000.5, -31); }
 function liveChunk(c){
   if (c.live) return; c.live = true;
+  if (c.void){ c.meshes = []; c.hills = []; return; }
   c.meshes = [groundMesh(c)];
   if (c.road !== null){ const m = new THREE.Mesh(drape(new THREE.PlaneGeometry(2*WX, 100, 60, 2).rotateX(-Math.PI/2), 0, c.road, .6), roadMat); m.position.set(0, 0, c.road); m.receiveShadow = true; c.meshes.push(m); }
   for (const p of pondsFor(c.ci)){ const m = new THREE.Mesh(waterGeo, waterMat); m.scale.set(p.ax*.97, 1, p.az*.97); m.position.set(p.x, (p.hc ?? (p.hc = hillH(p.x, p.z))) - 3, p.z); c.meshes.push(m); }
   for (const o of c.objs){
+    if (o.t === 'warn'){ c.meshes.push(warnMesh(o)); continue; }
     if (o.t === 'pad'){ const m = new THREE.Mesh(drape(new THREE.PlaneGeometry(36, 60, 3, 5).rotateX(-Math.PI/2).rotateY(-o.a - Math.PI/2), o.x, o.y, 1), padMat); m.position.set(o.x, 0, o.y); c.meshes.push(m); o.mesh = m; placePad(o); }
     else if (o.t === 'gate'){ if (!o.dead) c.meshes.push(gateMesh(o)); }
     else if (o.t === 'ramp'){ const m = new THREE.Mesh((o.boost ? rampGeoB : rampGeo).clone(), rampMat || (rampMat = stdMat({vertexColors:true, roughness:.7}))); m.castShadow = m.receiveShadow = true; o.mesh = m; placeRamp(o); c.meshes.push(m); }
@@ -708,7 +748,7 @@ function killChunk(c){
   for (const m of c.meshes){ scene.remove(m);
     m.traverse(x => { if (x.geometry && x.geometry !== groundGeo) x.geometry.dispose(); if (x.material && x.material.userData.own) x.material.dispose(); }); }
   c.meshes = null;
-  for (const o of c.objs) if (o.t !== 'pad' && o.t !== 'gate') despawnObj(o);
+  for (const o of c.objs) if (o.t !== 'pad' && o.t !== 'gate' && o.t !== 'warn') despawnObj(o);
   for (const h of c.hills) if (h.slot >= 0){ freeSlot('cone', h.slot); h.slot = -1; }
   c.hills = null;
 }
@@ -918,7 +958,7 @@ function buildOrbs(){
 const TRN = 28, trail = [], trailPts = [];
 for (let i = 0; i < TRN*2; i++){ const m = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({color:'#fff', transparent:true, depthWrite:false})); m.visible = false; scene.add(m); trail.push(m); }
 let trailN = 0, trailT = 0;
-// finding the end of the road earns a rainbow trail in every world
+// reaching the golden boulder at the end of the world earns a rainbow trail in every world
 function buildTrail(){ const t = gtier('steer'); trailN = S.legend ? TRN : [0, 10, 14, 18, 23, 28][t]; trail.forEach((m, i) => { if (S.legend) m.material.color.setHSL(((i >> 1)/TRN*1.5) % 1, .85, .62); else m.material.color.set(GCOL[t]).lerp(_c.set('#ffffff'), .4); m.visible = false; }); trailPts.length = 0; }
 
 // Speed pads change color and get more arrows each tier
@@ -983,7 +1023,7 @@ function newRun(){
   endl = endlessOf(S.biome); endPass = edgeEnd = false;
   setWidth(widthFor(endl ? 11 : S.level));
   runSeed = (Math.random()*1e9)|0; chunks = []; gateLast = {ci:-9, x:0}; pondCache.clear(); { const R = rng(runSeed); hs = [R()*6.28, R()*6.28, R()*6.28]; } liveLo = 0; liveHi = -1;
-  rock.x = 0; rock.y = 0; rock.vx = rock.vy = 0; rock.z = rock.vz = rock.peak = 0; rock.hill = false; rock.gh = null; rock.gv = 0; sw = null; swRing.visible = false; const fz = endl ? ENDD : levelLen(S.level)*10; finish.userData.draw(endl ? 'THE END OF THE ROAD' : 'FINISH'); finish.position.set(0, 0, -fz); drape(finish.userData.strip.geometry, 0, -fz, 1.5);
+  rock.x = 0; rock.y = 0; rock.vx = rock.vy = 0; rock.z = rock.vz = rock.peak = 0; rock.hill = false; rock.gh = null; rock.gv = 0; rock.fall = false; rock.fallT = 0; sw = null; swRing.visible = false; const fz = endl ? ENDD : levelLen(S.level)*10; finish.userData.draw(endl ? 'THE END OF THE WORLD' : 'FINISH'); finish.position.set(0, 0, -fz); drape(finish.userData.strip.geometry, 0, -fz, 1.5);
   rock.r = 10 + 2*L('start'); rock.area = Math.PI*rock.r*rock.r;
   rockMesh.quaternion.identity();
   phase = 'aim'; stopT = 0; runCoins = 0; runItems = 0; maxDist = 0; lastZone = 0; aim = null; heading = -Math.PI/2;
@@ -1100,8 +1140,12 @@ function step(dt){
     // forward speed only ever slows down; steering just slides the rock left or right,
     // and how far it can slide shrinks as it slows, so it never swings around
     let fwd = Math.max(0, -rock.vy);
-    const air = rock.z > 0 || rock.vz > 0; let sx = 0;
-    if (air){
+    const air = rock.z > 0 || rock.vz > 0 || rock.fall; let sx = 0;
+    if (rock.fall){
+      // over the edge: nothing underneath any more
+      rock.vz -= 900*dt; rock.z += rock.vz*dt; rock.fallT += dt; fwd *= Math.exp(-dt*1.4);
+      if (rock.fallT > 3.4){ edgeEnd = true; endRun(); return; }
+    } else if (air){
       // flying: no rolling friction or hills; fall back down and hit the ground with a shockwave
       const g = 900*Math.sqrt(1 + rock.r/60);
       // height is kept above sea level, so flying off a crest over a valley carries you high above the ground
@@ -1150,6 +1194,7 @@ function step(dt){
             if (d < rock.r + 10){ o.dead = true; despawnObj(o); if (o.t === 'legend') legendHit(o); const got = Math.round(2*mult*coinMul()); runCoins += got; popSum += got; tone(1200 + Math.random()*300, 1800, .12, .08, 'sine'); burst(o.x, o.y, 14, 4, ['#f2c46d','#ffe0a3'], 50, 2); }
             continue;
           }
+          if (o.t === 'warn') continue;   // warning signs are only for looking at
           if (air && o.t !== 'gate') continue;   // flying over everything
           if (o.t === 'ramp'){
             if (!o.cool && Math.abs(dx) < RAMPW/2*objK + rock.r*.25 && Math.abs(dy) < RAMPL/2*objK + rock.r*.2) launch(o);
@@ -1197,7 +1242,7 @@ function step(dt){
     }
     // hills: rush up a slope and over the top fast enough and the ground falls away, so the boulder flies.
     // Off a hill the pull down is lighter (HILLG) so the jumps feel big.
-    if (!(rock.z > 0) && rock.vz <= 0){
+    if (!rock.fall && !(rock.z > 0) && rock.vz <= 0){
       const gNow = H(rock.x, rock.y);
       if (rock.gh != null && dt > 0){
         const vg = (gNow - rock.gh)/dt, gk = 900*Math.sqrt(1 + rock.r/60)*HILLG;
@@ -1211,12 +1256,16 @@ function step(dt){
     }
     const dist = Math.max(0, -rock.y); maxDist = Math.max(maxDist, dist);
     if (!endl && maxDist >= levelLen(S.level)*10){ finishLevel(); return; }
-    if (endl && !endPass && maxDist >= ENDD){ endPass = true; popup('The end of the road', rock.x, rock.r*2.6 + 20, rock.y, true); tone(400, 800, .4, .14, 'triangle'); }
-    if (maxDist > ENDD + 3*CH){ edgeEnd = true; endRun(); return; }   // the edge of the world
+    if (!endPass && maxDist >= ENDD){ endPass = true; popup('The end of the world', rock.x, rock.r*2.6 + 20, rock.y, true); tone(400, 800, .4, .14, 'triangle'); }
+    if (!rock.fall && maxDist >= EDGE){
+      rock.fall = true; rock.fallT = 0; rock.vz = Math.max(0, rock.vz); rock.z = Math.max(0, rock.z);
+      popup('You went where no one has gone before', rock.x, rock.r*3 + 30, rock.y, true);
+      toast('You went where no one has gone before.'); tone(600, 80, 2.6, .2, 'sine'); noise(1.2, 300, .25);
+    }
     const zi = zoneAt(dist);
     if (zi > lastZone){ lastZone = zi; toast('Now entering ' + ZONES[zi].name); }
     if (rock.vy > 0) rock.vy = 0;               // never roll backwards
-    if (-rock.vy < 15 && !(rock.z > 0)){ stopT += dt; if (stopT > .35) endRun(); } else stopT = 0;   // stopped going forward: run over
+    if (-rock.vy < 15 && !(rock.z > 0) && !rock.fall){ stopT += dt; if (stopT > .35) endRun(); } else stopT = 0;   // stopped going forward: run over
     if (comboT > 0){ comboT -= dt; if (comboT <= 0) combo = 0; }
     updateLive(1); updObjK();
     updateHud();
@@ -1253,7 +1302,7 @@ function shockwave(hp){
   for (let ci = c0; ci <= c1; ci++){
     const c = chunkAt(ci); if (!c) continue;
     for (const o of c.objs){
-      if (o.dead || o.t === 'pad' || o.t === 'gate' || o.t === 'ramp') continue;
+      if (o.dead || o.t === 'pad' || o.t === 'gate' || o.t === 'ramp' || o.t === 'warn') continue;
       const d = Math.hypot(rock.x - o.x, rock.y - o.y); if (d > R + o.r) continue;
       if (o.t === 'coin'){ o.dead = true; despawnObj(o); if (o.t === 'legend') legendHit(o); const got = Math.round(2*mult*coinMul()); runCoins += got; popSum += got; continue; }
       if (o.r > power*.92) continue;
@@ -1299,7 +1348,7 @@ function legendHit(o){
   popup('LEGEND!', rock.x, rock.r*3 + 40, rock.y, true); popup('+' + got.toLocaleString(), rock.x, rock.r*2.2 + 10, rock.y, true);
   for (let i = 0; i < 4; i++) burst(o.x, o.y, 120, 40, ['#ff7a85','#c38bff','#6ab7ff','#5fd39a','#f2c46d'], 260, 5);
   addShake(10); [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, f*2, .4, .14, 'triangle'), i*140));
-  setTimeout(() => toast(first ? 'You found the end of the road! Your boulder now leaves a rainbow trail.' : 'The golden boulder, flattened again!'), 600);
+  setTimeout(() => toast(first ? 'You found the golden boulder at the end of the world! Your boulder now leaves a rainbow trail.' : 'The golden boulder, flattened again!'), 600);
 }
 function addShake(n){ if (S.shake) shake = Math.min(10, shake + n); }
 
@@ -1328,8 +1377,8 @@ function endRun(cleared){
   $('#endTitle').textContent = cleared ? `Level ${cleared} complete` : inWater ? 'Stuck in a pond' : newSize || newDist ? 'New record' : 'Rolled to a stop';
   $('#endSub').textContent = cleared ? `Finish bonus +${lastFinish.bonus.toLocaleString()} (+${Math.round(lastFinish.share*100)}% of the run). Level ${S.level} is ${levelLen(S.level).toLocaleString()} m long.` : `You made it ${pct}% of the way through level ${S.level}.` + (newDist ? ' Your farthest roll yet.' : '');
   if (endl){
-    $('#endTitle').textContent = edgeEnd ? 'The end of the road' : newHi ? 'New high score' : inWater ? 'Stuck in a pond' : 'Rolled to a stop';
-    $('#endSub').textContent = (edgeEnd ? 'You rolled to the very edge of the world. ' : '') + `High score in ${W().name}: ${fmtDist(S.hi[S.biome])}.` + (newHi && oldHi ? ` Up from ${fmtDist(oldHi)}.` : '');
+    $('#endTitle').textContent = edgeEnd ? 'The end of the world' : newHi ? 'New high score' : inWater ? 'Stuck in a pond' : 'Rolled to a stop';
+    $('#endSub').textContent = (edgeEnd ? 'You went where no one has gone before, right off the edge of the world. ' : '') + `High score in ${W().name}: ${fmtDist(S.hi[S.biome])}.` + (newHi && oldHi ? ` Up from ${fmtDist(oldHi)}.` : '');
   }
   if (bestBonus > 1) $('#endSub').textContent += ` Top bonus ×${Math.round(bestBonus*10)/10}.`;
   setTimeout(() => { if (phase === 'over') showSheet('#endSheet'); }, 600);
@@ -1463,6 +1512,8 @@ function render(dt){
   if (show && phase === 'aim'){ showStep(dt, rx, rz, r); }
   else if (phase === 'aim'){ _want.set(rx*.3, 40 + r*1.9 + rz*.5, 95 + r*3 + rz); _want.y += Math.max(0, H(_want.x, _want.z)); _look.set(rx*.2, 4 + r*.2, -110 - r + rz*.6); }
   else { const cx = rx - hx*dist, cz = rz - hz*dist; _want.set(cx, h + rzz*.55 + Math.max(gh, H(cx, cz), H((cx + rx)/2, (cz + rz)/2) + 4), cz); _look.set(rx + rock.vx*.15, r*.7 + gh + rzz*.7, rz + hz*(40 + r*2.5)); }
+  // falling off the world: the camera swings out over the void and looks back at the cliff as the boulder drops away
+  if (rock.fall && phase !== 'aim'){ _want.set(rx + 260 + r*3, 160 + r*1.5, -EDGE - 1000 - r*6); _look.set(rx*.5, rzz*.3 - 120, -EDGE + 60); }
   if (sw){ sw.t += dt; const k = Math.min(1, sw.t/.55); swRing.visible = k < 1; swRing.scale.setScalar(Math.max(1, sw.R*(1 - Math.pow(1 - k, 3)))); swRing.position.set(sw.x, H(sw.x, sw.z) + 2, sw.z); swRing.material.opacity = .85*(1 - k); if (k >= 1) sw = null; }
   const f = 1 - Math.exp(-dt*(phase === 'aim' ? 6 : 4));
   camPos.lerp(_want, f); camLook.lerp(_look, 1 - Math.exp(-dt*6));
@@ -1477,7 +1528,7 @@ function render(dt){
   const sz = 220 + r*5;
   sun.position.set(rx + 160 + r*2, 320 + r*4, rz + 90 + r); sun.target.position.set(rx + hx*sz*.5, gh, rz + hz*sz*.5); sun.position.y += gh;
   const sc = sun.shadow.camera; if (sc.right !== sz){ sc.left = -sz; sc.right = sz; sc.top = sz; sc.bottom = -sz; sc.far = 1400 + r*10; sc.updateProjectionMatrix(); }
-  outer.position.z = rz;
+  outer.position.z = Math.max(rz, -EDGE + 10000);   // the side ground stops at the edge too
 
   for (const k in KINDS){ const K = KINDS[k]; if (K.dirty){ K.mesh.instanceMatrix.needsUpdate = true; K.dirty = false; } if (K.cdirty){ K.mesh.instanceColor.needsUpdate = true; K.cdirty = false; } }
   renderer.render(scene, camera);
@@ -1521,7 +1572,7 @@ function updateHud(){
   const bonus = mult*comboMul(); setP('#chipMult', 'hidden', bonus <= 1); setT('#cMult', '×' + (Math.round(bonus*10)/10));
   if (phase === 'roll'){ setT('#status', `${endl ? 'Endless' : 'Level ' + S.level} · ${ZONES[lastZone].name}`); dprog('dist', maxDist/10); dprog('size', rock.r*2/10); dprog('coins', runCoins); }
   else if (phase === 'aim') setT('#status', endl ? `Endless · high score ${fmtDist(S.hi[S.biome] || 0)}` : `Level ${S.level} · ${levelLen(S.level).toLocaleString()} m to the finish`);
-  // the side bar shows the way to the finish, or in endless mode the way to the end of the road
+  // the side bar shows the way to the finish, or in endless mode the way to the end of the world
   const goal = endl ? ENDD : levelLen(S.level)*10, mark = endl ? Math.min(1, (S.hi[S.biome] || 0)*10/ENDD) : (S.lvBest || 0);
   const p = phase === 'over' ? 1 : Math.min(1, maxDist/goal);
   if (phase !== 'over'){ setP('#progFill', 'height', (Math.round(p*1000)/10) + '%'); setP('#progBest', 'bottom', (Math.round(mark*1000)/10) + '%'); setP('#progBest', 'hidden', !mark); setT('#progLv', endl ? '∞' : String(S.level)); setP('#progLvL', 'hidden', endl); }
@@ -1592,7 +1643,7 @@ function renderSettings(){
   $('#sndSw').classList.toggle('on', S.sound); $('#shkSw').classList.toggle('on', S.shake); $('#shdSw').classList.toggle('on', S.shadows); $('#batSw').classList.toggle('on', !!S.saver);
   $('#verNow').textContent = 'Boulder Town ' + VERSION;
   $('#iosAdd').hidden = !(IOS && !STANDALONE && location.protocol.startsWith('http'));
-  $('#records').innerHTML = `Biggest rock: <b style="color:var(--text)">${fmtM(S.best.size)}</b><br>Farthest roll: <b style="color:var(--text)">${fmtDist(S.best.dist)}</b><br>Best run: <b style="color:var(--text)">${S.best.coins.toLocaleString()} coins</b> · Runs: ${S.runs}` + WORLDS.map((w, i) => S.hi[i] ? `<br>High score, ${w.name}: <b style="color:var(--text)">${fmtDist(S.hi[i])}</b>` : '').join('') + (S.legend ? '<br><b style="color:var(--acc)">Legend: you found the end of the road</b>' : '');
+  $('#records').innerHTML = `Biggest rock: <b style="color:var(--text)">${fmtM(S.best.size)}</b><br>Farthest roll: <b style="color:var(--text)">${fmtDist(S.best.dist)}</b><br>Best run: <b style="color:var(--text)">${S.best.coins.toLocaleString()} coins</b> · Runs: ${S.runs}` + WORLDS.map((w, i) => S.hi[i] ? `<br>High score, ${w.name}: <b style="color:var(--text)">${fmtDist(S.hi[i])}</b>` : '').join('') + (S.legend ? '<br><b style="color:var(--acc)">Legend: you reached the end of the world</b>' : '');
 }
 /* ---------- daily chest and challenges ----------
    A free chest once a day (bigger each day in a row, up to 7) and three challenges that change at midnight.
