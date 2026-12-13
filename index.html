@@ -171,7 +171,7 @@ button:disabled{opacity:.4;cursor:default}
 </script>
 <script>
 'use strict';
-const VERSION = '3.6';
+const VERSION = '3.7';
 const REPO = 'whiteli9htnin/boulder-town';
 const $ = s => document.querySelector(s);
 
@@ -180,8 +180,13 @@ const KEY = 'boulderTown';
 const DEF = {coins:0, up:{power:0,roll:0,start:0,gather:0,steer:0,boost:0,value:0}, best:{size:0,dist:0,coins:0}, sound:true, shake:true, shadows:true, runs:0, level:1, lvBest:0, biome:0, lvs:{}, desertOpen:false};
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}')); S.up = Object.assign({}, DEF.up, S.up); S.best = Object.assign({}, DEF.best, S.best); } catch(e){ S = JSON.parse(JSON.stringify(DEF)); }
+if (!S.upB){ S.upB = {0:S.up}; if (S.biome === 1){ S.up = Object.assign({}, DEF.up); S.upB[1] = S.up; } }   // older saves: what you had belongs to Green Valley
+else { for (const b in S.upB) S.upB[b] = Object.assign({}, DEF.up, S.upB[b]); S.up = S.upB[S.biome || 0] || (S.upB[S.biome || 0] = Object.assign({}, DEF.up)); }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} };
 
+// desert names for the same upgrades
+const DNAME = {power:'Catapult', roll:'Sand glide', start:'Bigger start', gather:'Sand magnet', steer:'Dune steering', boost:'Speed pads', value:'Gold rush'};
+const uname = u => S.biome === 1 ? DNAME[u.k] : u.name;
 const UPS = [
   {k:'power',  name:'Slingshot',    desc:'Launch faster',                 base:25},
   {k:'roll',   name:'Smooth roll',  desc:'Keep your speed longer',        base:35},
@@ -203,7 +208,7 @@ const TIER = [
 ];
 const tierOf = n => Math.min(TIERS - 1, Math.floor(n/MAXLV));
 const cost = u => { const n = S.up[u.k], t = Math.floor(n/MAXLV), lv = n - t*MAXLV;
-  return t === 0 ? Math.round(u.base*.6*Math.pow(1.5, lv)) : Math.round(u.base*.6*Math.pow(1.5, MAXLV)*Math.pow(4, t - 1)*Math.pow(1.22, lv)); };
+  return (S.biome === 1 ? 3 : 1)*(t === 0 ? Math.round(u.base*.6*Math.pow(1.5, lv)) : Math.round(u.base*.6*Math.pow(1.5, MAXLV)*Math.pow(4, t - 1)*Math.pow(1.22, lv))); };
 const eff = n => n <= MAXLV ? n : MAXLV + (n - MAXLV)*.5;
 const L = k => eff(S.up[k]);
 const MAXSPD = 2000, MAXMULT = 8, MAXR = 220, ROCKMAX = 400;
@@ -416,7 +421,7 @@ function gen(ci){
   const pads = ci === 0 ? 0 : 1 + (R() < .35 ? 1 : 0);
   for (let i = 0; i < pads; i++){ const x = -WX*0.7 + R()*WX*1.4, y = ry(); c.objs.unshift({t:'pad', x, y, r:22, a:-Math.PI/2 + (R()-.5)*0.6, dead:false, cool:0}); }
   // jump ramps: hit one to fly, and land for a shockwave
-  const ramps = ci === 0 ? 0 : (R() < .6 ? 1 : 0) + (R() < .25 ? 1 : 0);
+  const ramps = ci === 0 || ci % 2 ? 0 : (R() < .4 ? 1 : 0);
   for (let i = 0; i < ramps; i++){
     const x = -WX*.75 + R()*WX*1.5, y = top + 120 + R()*(CH - 160);
     c.objs = c.objs.filter(o => o.t === 'coin' || o.t === 'gate' || o.t === 'pad' || o.t === 'ramp' || Math.abs(o.x - x) > RAMPW*1.3 + o.r || o.y > y + RAMPL*1.6 + o.r || o.y < y - RAMPL*1.2 - o.r);
@@ -976,7 +981,7 @@ const comboMul = () => 1 + Math.min(4, Math.floor(combo/8))*.5;
 let aim = null, steer = 0, keys = {}, heading = -Math.PI/2;
 const camPos = new THREE.Vector3(0, 40, 120), camLook = new THREE.Vector3(0, 10, -100);
 
-const mastered = () => UPS.every(u => S.up[u.k] >= TOP);
+const mastered = () => UPS.every(u => (S.upB[0] || S.up)[u.k] >= TOP);
 function newRun(){
   applyWorld();
   for (const c of chunks) killChunk(c);
@@ -1485,6 +1490,7 @@ function travel(b){
   if (b === S.biome || (b === 1 && !S.desertOpen)) return;
   S.lvs[S.biome] = {level:S.level, lvBest:S.lvBest};
   S.biome = b; const L0 = S.lvs[b] || {level:1, lvBest:0}; S.level = L0.level; S.lvBest = L0.lvBest;
+  S.up = S.upB[b] || (S.upB[b] = Object.assign({}, DEF.up)); applyRockLook(true); applyGear();
   save(); hideSheets(); newRun(); toast('Welcome to ' + W().name);
   tone(400, 800, .3, .14, 'triangle'); setTimeout(() => tone(600, 1200, .35, .12, 'triangle'), 140);
 }
@@ -1492,7 +1498,7 @@ function renderWorlds(){
   const card = $('#worldShop'), other = S.biome === 1 ? 0 : 1;
   card.hidden = !S.desertOpen;
   if (S.desertOpen){ $('#worldT').textContent = other === 1 ? 'The Desert is open' : 'You are in the Desert';
-    $('#worldM').textContent = other === 1 ? 'Everything there pays 3× coins. Your upgrades come with you.' : 'Things here pay 3× coins. You can go back to Green Valley any time.';
+    $('#worldM').textContent = other === 1 ? 'Everything there pays 3× coins. It has its own upgrades to earn, starting fresh.' : 'Things here pay 3× coins and have their own upgrades. Green Valley keeps yours.';
     $('#worldGo').textContent = other === 1 ? 'Travel' : 'Go back'; }
   $('#worlds').innerHTML = WORLDS.map((w, i) => {
     const here = i === S.biome, open = i === 0 || S.desertOpen, lv = here ? S.level : (S.lvs[i] || {level:1}).level;
@@ -1509,7 +1515,7 @@ function renderShop(){
     const nextVal = u.k === 'value' ? ` (now ${fmtX(coinMul())}${max ? '' : `, next ${fmtX((1 + .25*eff(n + 1))*biomeK())}`})` : '';
     const prev = t > 0 ? TIER[t - 1].col : 'rgba(255,255,255,.12)';
     return `<div class="row tier${t}${max ? ' maxed' : ''}" style="--tc:${T0.col};--ti:${T0.ink};--tp:${prev}">
-      <div class="grow"><div class="tname"><b>${u.name}</b><span class="tb">${max ? 'Mastered' : 'Tier ' + T0.name}</span></div>
+      <div class="grow"><div class="tname"><b>${uname(u)}</b><span class="tb">${max ? 'Mastered' : 'Tier ' + T0.name}</span></div>
       <div class="mute">${u.desc}${nextVal}</div>
       <div class="lv">${Array.from({length:MAXLV}, (_, k) => `<i class="${k < lv ? 'on' : ''}"></i>`).join('')}</div></div>
       <button data-k="${u.k}" class="${!max && S.coins >= c ? 'primary' : ''}" ${max || S.coins < c ? 'disabled' : ''}>${max ? 'Maxed' : c.toLocaleString()}</button></div>`;
@@ -1521,7 +1527,7 @@ function renderShop(){
     if (mastered() && !S.desertOpen){ S.desertOpen = true; save(); setTimeout(() => { toast('The Desert is open! Travel there from Upgrades.'); renderShop(); }, 4200); }
     if (S.up[u.k] % MAXLV === 0){   // finished a tier
       const nt = S.up[u.k]/MAXLV, rt = rockTier();
-      const title = nt >= TIERS ? u.name + ' mastered' : u.name + ' reached Tier ' + TIER[nt].name;
+      const title = nt >= TIERS ? uname(u) + ' mastered' : uname(u) + ' reached Tier ' + TIER[nt].name;
       const lm = rt === lookNow ? null : rt === 5 ? 'Your boulder turned to gold' : rt === 4 ? 'Your boulder turned molten' : `Your boulder grew ${LOOKS[rt].name.toLowerCase()} crystals`;
       tone(500, 1000, .2, .15, 'triangle');
       const row = $('#ups').querySelector(`[data-k="${u.k}"]`).closest('.row'); row.classList.add('up');
@@ -1548,7 +1554,7 @@ $('#setClose').onclick = () => { hideSheets(); if (phase === 'over') newRun(); }
 $('#sndSw').onclick = () => { S.sound = !S.sound; save(); renderSettings(); };
 $('#shkSw').onclick = () => { S.shake = !S.shake; save(); renderSettings(); };
 $('#shdSw').onclick = () => { S.shadows = !S.shadows; save(); applyShadows(); renderSettings(); };
-$('#reset').onclick = () => { if (confirm('Clear all coins, upgrades and records? This cannot be undone.')){ const k = S.sound; S = JSON.parse(JSON.stringify(DEF)); S.sound = k; save(); applyRockLook(); applyGear(); renderSettings(); newRun(); toast('Progress cleared'); } };
+$('#reset').onclick = () => { if (confirm('Clear all coins, upgrades and records? This cannot be undone.')){ const k = S.sound; S = JSON.parse(JSON.stringify(DEF)); S.sound = k; S.upB = {0:S.up}; ZONES = ZONES_GREEN; save(); applyRockLook(); applyGear(); renderSettings(); newRun(); toast('Progress cleared'); } };
 let tt; function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2000); }
 
 /* ---------- self-update from GitHub releases ---------- */
