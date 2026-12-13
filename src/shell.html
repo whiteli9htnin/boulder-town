@@ -140,6 +140,7 @@ button:disabled{opacity:.4;cursor:default}
 <div class="sheet" id="shopSheet"><div class="card glass">
   <div class="head"><h1>Upgrades</h1><div class="coins"><span id="shopCoins">0</span></div><button class="ib" id="shopClose" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="mute" style="margin-bottom:12px">Spend coins from your runs to roll farther and grow bigger.</div>
+  <div class="upd" id="worldShop" hidden><div class="grow"><b id="worldT"></b><div class="mute" id="worldM"></div></div><button class="primary" id="worldGo">Travel</button></div>
   <div id="ups"></div>
 </div></div>
 
@@ -149,6 +150,8 @@ button:disabled{opacity:.4;cursor:default}
   <div class="row"><div class="grow"><b>Sound</b></div><button class="sw" id="sndSw" aria-label="Sound"></button></div>
   <div class="row"><div class="grow"><b>Shake on big hits</b></div><button class="sw" id="shkSw" aria-label="Shake"></button></div>
   <div class="row"><div class="grow"><b>Shadows</b><div class="mute">Turn off if the game feels slow.</div></div><button class="sw" id="shdSw" aria-label="Shadows"></button></div>
+  <h2>Worlds</h2>
+  <div id="worlds"></div>
   <h2>Records</h2>
   <div class="row"><div class="grow mute" id="records"></div></div>
   <h2>App</h2>
