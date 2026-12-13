@@ -150,6 +150,7 @@ button:disabled{opacity:.4;cursor:default}
   <div class="row"><div class="grow"><b>Sound</b></div><button class="sw" id="sndSw" aria-label="Sound"></button></div>
   <div class="row"><div class="grow"><b>Shake on big hits</b></div><button class="sw" id="shkSw" aria-label="Shake"></button></div>
   <div class="row"><div class="grow"><b>Shadows</b><div class="mute">Turn off if the game feels slow.</div></div><button class="sw" id="shdSw" aria-label="Shadows"></button></div>
+  <div class="row"><div class="grow"><b>Battery saver</b><div class="mute">30 frames a second and a slightly softer picture. Uses much less battery.</div></div><button class="sw" id="batSw" aria-label="Battery saver"></button></div>
   <h2>Worlds</h2>
   <div id="worlds"></div>
   <h2>Records</h2>
@@ -171,13 +172,13 @@ button:disabled{opacity:.4;cursor:default}
 </script>
 <script>
 'use strict';
-const VERSION = '3.7';
+const VERSION = '3.8';
 const REPO = 'whiteli9htnin/boulder-town';
 const $ = s => document.querySelector(s);
 
 /* ---------- saved progress ---------- */
 const KEY = 'boulderTown';
-const DEF = {coins:0, up:{power:0,roll:0,start:0,gather:0,steer:0,boost:0,value:0}, best:{size:0,dist:0,coins:0}, sound:true, shake:true, shadows:true, runs:0, level:1, lvBest:0, biome:0, lvs:{}, desertOpen:false};
+const DEF = {coins:0, up:{power:0,roll:0,start:0,gather:0,steer:0,boost:0,value:0}, best:{size:0,dist:0,coins:0}, sound:true, shake:true, shadows:true, runs:0, level:1, lvBest:0, saver:false, biome:0, lvs:{}, desertOpen:false};
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}')); S.up = Object.assign({}, DEF.up, S.up); S.best = Object.assign({}, DEF.best, S.best); } catch(e){ S = JSON.parse(JSON.stringify(DEF)); }
 if (!S.upB){ S.upB = {0:S.up}; if (S.biome === 1){ S.up = Object.assign({}, DEF.up); S.upB[1] = S.up; } }   // older saves: what you had belongs to Green Valley
@@ -231,7 +232,7 @@ const clamp = (v,a,b) => v < a ? a : v > b ? b : v;
    r = footprint radius used for collisions, v = coins. */
 const T = {
   flower:{r:3,v:1}, cone:{r:4,v:1}, person:{r:5,v:3,walk:60}, dog:{r:4,v:2,walk:80}, chicken:{r:3.5,v:2,walk:50},
-  mailbox:{r:5,v:2}, hydrant:{r:5,v:2}, bin:{r:6,v:2}, bush:{r:9,v:4}, fence:{r:7,v:3}, hay:{r:10,v:5}, bench:{r:9,v:4},
+  mailbox:{r:5,v:2}, hydrant:{r:5,v:2}, bin:{r:6,v:2}, bush:{r:9,v:4}, fence:{r:10,v:5}, hay:{r:10,v:5}, bench:{r:9,v:4},
   cow:{r:12,v:9,walk:30}, tree:{r:15,v:10}, car:{r:18,v:16,drive:1}, shed:{r:24,v:22}, truck:{r:27,v:30,drive:1}, silo:{r:22,v:20},
   house:{r:46,v:65}, container:{r:21,v:40}, warehouse:{r:80,v:170}, crane:{r:62,v:320}, barn:{r:58,v:85}, shop:{r:64,v:110}, apartment:{r:95,v:220}, tower:{r:140,v:450},
   pad:{r:22,v:0}, coin:{r:5,v:5}, gate:{r:0,v:0}, ramp:{r:36,v:0}
@@ -332,8 +333,8 @@ function gen(ci){
   const c = {ci, top, bot, zi, road:null, objs:[], meshes:null, live:false};
   const rx = () => -WX + 30 + R()*(WX*2-60), ry = () => top + 20 + R()*(CH-40);
   const scatter = (t, n, ex) => { for (let i = 0; i < n; i++){ const x = rx(), y = ry(); if (ci === 0 && y > -220 && Math.abs(x) < 160) continue; if (clearOf(c, x, y, T[t].r)) add(c, t, x, y, Object.assign({a:R()*6.28}, ex ? ex(R) : {})); } };
-  const fenceLine = (x1, x2, y) => { for (let x = x1; x <= x2; x += 13) add(c, 'fence', x, y, {a:0}); };
-  const fenceCol = (x, y1, y2) => { for (let y = y1; y <= y2; y += 13) add(c, 'fence', x, y, {a:Math.PI/2}); };
+  const fenceLine = (x1, x2, y) => { for (let x = x1; x <= x2; x += 26) add(c, 'fence', x, y, {a:0}); };
+  const fenceCol = (x, y1, y2) => { for (let y = y1; y <= y2; y += 26) add(c, 'fence', x, y, {a:Math.PI/2}); };
   const person = R => ({shirt:pick(R, SHIRTS), skin:pick(R, SKIN), pants:pick(R, PANTS)});
   const flower = R => ({col:pick(R, FLOWERS)});
 
@@ -364,7 +365,7 @@ function gen(ci){
         if (R() < .62) add(c, t, cx, cy, {roof:pick(R, ROOFS), wall:pick(R, WALLS), fac:pick(R, BLDG), aw:pick(R, AWN), a:0, side, cols:[pick(R, CONT), pick(R, CONT)].slice(0, 1 + (R()*2|0))});
         if (zi === 4){ if (R() < .5) add(c, 'cone', cx + r*0.7, ry0 + side*52); }
         else if (t === 'house'){
-          if (R() < .6) for (let fx = cx - r; fx <= cx + r; fx += 13) add(c, 'fence', fx, ry0 + side*58, {a:0});
+          if (R() < .6) for (let fx = cx - r; fx <= cx + r; fx += 26) add(c, 'fence', fx, ry0 + side*58, {a:0});
           add(c, 'mailbox', cx + r*0.8, ry0 + side*50);
           if (R() < .7) add(c, 'tree', cx - r - 8, cy + side*(r*0.6), {a:R()*6});
         } else {
@@ -478,7 +479,8 @@ catch(e){
   document.body.insertAdjacentHTML('beforeend', '<div class="sheet show"><div class="card glass"><h1>3D is turned off</h1><div class="mute">This browser could not start 3D graphics. Try Chrome or Edge, and make sure hardware acceleration is on in its settings.</div></div></div>');
   throw e;
 }
-renderer.setPixelRatio(Math.min(1.75, window.devicePixelRatio || 1));
+const applyPixels = () => renderer.setPixelRatio(Math.min(S.saver ? 1 : 1.5, window.devicePixelRatio || 1));
+applyPixels();
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -492,7 +494,7 @@ addEventListener('resize', resize); resize();
 
 const hemi = new THREE.HemisphereLight('#dcefff', '#5a7a44', .75); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff4e0', 1.05); scene.add(sun); scene.add(sun.target);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.6;
+sun.castShadow = true; sun.shadow.mapSize.set(S.saver ? 1024 : 2048, S.saver ? 1024 : 2048); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.6;
 function applyShadows(){ renderer.shadowMap.enabled = S.shadows; sun.castShadow = S.shadows; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); }
 
 /* unit shapes, all centered on the origin */
@@ -510,7 +512,7 @@ function windowTex(){
 const stdMat = opts => new THREE.MeshStandardMaterial(Object.assign({color:'#fff', roughness:.92, metalness:0, flatShading:true}, opts || {}));
 const KINDS = {
   box:  {geo:new THREE.BoxGeometry(1,1,1), cap:22000},
-  cyl:  {geo:new THREE.CylinderGeometry(.5,.5,1,10), cap:4000},
+  cyl:  {geo:new THREE.CylinderGeometry(.5,.5,1,8), cap:4000},
   cone: {geo:new THREE.ConeGeometry(.5,1,8), cap:2500},
   sph:  {geo:new THREE.IcosahedronGeometry(.5,1), cap:9000},
   blob: {geo:new THREE.IcosahedronGeometry(.5,0), cap:3000},
@@ -524,11 +526,19 @@ for (const k in KINDS){
   K.mesh.frustumCulled = false; K.mesh.castShadow = true; K.mesh.receiveShadow = true;
   K.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   K.mesh.setColorAt(0, new THREE.Color('#fff')); K.mesh.count = 0;
-  K.free = []; K.top = 0; K.dirty = false;
+  K.own = []; K.top = 0; K.dirty = false;
   scene.add(K.mesh);
 }
-function alloc(k){ const K = KINDS[k]; let i = K.free.pop(); if (i === undefined){ if (K.top >= K.cap) return -1; i = K.top++; K.mesh.count = K.top; } return i; }
-function freeSlot(k, i){ const K = KINDS[k]; K.mesh.setMatrixAt(i, ZERO); K.free.push(i); K.dirty = true; }
+// holder[key] stores the slot number, so when a slot moves its owner is told where it went
+function alloc(k, holder, key){ const K = KINDS[k]; if (K.top >= K.cap) return -1; const i = K.top++; K.mesh.count = K.top; K.own[i] = [holder, key]; return i; }
+function freeSlot(k, i){
+  const K = KINDS[k], last = --K.top;
+  if (i !== last){
+    K.mesh.instanceMatrix.array.copyWithin(i*16, last*16, last*16 + 16); K.mesh.instanceColor.array.copyWithin(i*3, last*3, last*3 + 3);
+    const own = K.own[last]; own[0][own[1]] = i; K.own[i] = own; K.cdirty = true;
+  }
+  K.own[last] = null; K.mesh.setMatrixAt(last, ZERO); K.mesh.count = K.top; K.dirty = true;
+}
 
 /* parts: [kind, x, y, z, sx, sy, sz, color, rz] in the thing's own space (x = its long axis) */
 const P = (k, x, y, z, sx, sy, sz, col, rz) => [k, x, y, z, sx, sy, sz, col, rz || 0];
@@ -580,7 +590,7 @@ function partsFor(o, base){
     case 'hydrant': return [P('cyl',0,4.5,0,5,9,5,'#d33a2c'), P('sph',0,9,0,4.4,4,4.4,'#d33a2c'), P('cyl',0,5.5,0,7,1.6,1.6,'#b02a20',Math.PI/2)];
     case 'bin': return [P('cyl',0,6,0,10,12,10,'#4a6a4a'), P('cyl',0,12.4,0,10.6,1,10.6,'#3a5a3a')];
     case 'bush': return [P('blob',0,6,0,19,13,18,'#3f7a34'), P('blob',4,9,-2,12,10,12,'#4e8a3e')];
-    case 'fence': return [P('box',-6.5,6,0,2,12,2,'#7a5230'), P('box',0,5,0,13,1.8,1.2,'#a5754a'), P('box',0,9.5,0,13,1.8,1.2,'#a5754a')];
+    case 'fence': return [P('box',-13,6,0,2,12,2,'#7a5230'), P('box',0,5,0,26,1.8,1.2,'#a5754a'), P('box',0,9.5,0,26,1.8,1.2,'#a5754a')];
     case 'hay': return [P('cyl',0,8,0,16,18,16,'#d8ae44',Math.PI/2), P('cyl',0,8,0,16.4,1.2,16.4,'#b48a2a',Math.PI/2)];
     case 'bench': return [P('box',0,5,0,18,1.6,6,'#8a5a34'), P('box',0,9,-2.6,18,6,1.2,'#8a5a34'), P('box',-7,2.2,0,1.6,4.4,6,'#3a3a3a'), P('box',7,2.2,0,1.6,4.4,6,'#3a3a3a')];
     case 'tree': return [P('cyl',0,12,0,5,24,5,'#6b4a2a'), P('blob',0,36,0,34,36,34,'#2f6a2c'), P('blob',-3,52,2,22,22,22,'#3d7f36')];
@@ -626,7 +636,8 @@ function placeObj(o){
 function spawnObj(o){
   if (o.t === 'pad') return;
   o.parts = o.parts || partsFor(o);
-  o.slots = o.parts.map(p => { const s = alloc(p[0]); if (s >= 0){ KINDS[p[0]].mesh.setColorAt(s, _c.set(p[7])); KINDS[p[0]].cdirty = true; } return s; });
+  const sl = o.slots = new Array(o.parts.length);
+  o.parts.forEach((p, i) => { const s = sl[i] = alloc(p[0], sl, i); if (s >= 0){ KINDS[p[0]].mesh.setColorAt(s, _c.set(p[7])); KINDS[p[0]].cdirty = true; } });
   placeObj(o);
 }
 function despawnObj(o){ if (!o.slots) return; o.parts.forEach((p, i) => { if (o.slots[i] >= 0) freeSlot(p[0], o.slots[i]); }); o.slots = null; }
@@ -720,7 +731,7 @@ function liveChunk(c){
   // hills along both side edges
   c.hills = [];
   const R = rng(c.ci*13 + 5);
-  for (let y = c.top; y < c.bot; y += 110){ for (const sx of [-1, 1]){ const h = {k:'cone', x:sx*(WX + 50 + R()*40), y:y + R()*40, h:70 + R()*90, w:150 + R()*60}; h.slot = alloc('cone'); c.hills.push(h); } }
+  for (let y = c.top; y < c.bot; y += 110){ for (const sx of [-1, 1]){ const h = {k:'cone', x:sx*(WX + 50 + R()*40), y:y + R()*40, h:70 + R()*90, w:150 + R()*60}; h.slot = alloc('cone', h, 'slot'); c.hills.push(h); } }
   for (const h of c.hills){ if (h.slot < 0) continue; KINDS.cone.mesh.setColorAt(h.slot, _c.set(W().hill[R() < .5 ? 0 : 1])); _m.compose(_v.set(h.x, h.h/2, h.y), _q.identity(), _s.set(h.w, h.h, h.w)); KINDS.cone.mesh.setMatrixAt(h.slot, _m); }
   KINDS.cone.dirty = KINDS.cone.cdirty = true;
   for (const m of c.meshes) scene.add(m);
@@ -731,7 +742,7 @@ function killChunk(c){
     m.traverse(x => { if (x.geometry && x.geometry !== groundGeo) x.geometry.dispose(); if (x.material && x.material.userData.own) x.material.dispose(); }); }
   c.meshes = null;
   for (const o of c.objs) if (o.t !== 'pad' && o.t !== 'gate') despawnObj(o);
-  for (const h of c.hills) if (h.slot >= 0) freeSlot('cone', h.slot);
+  for (const h of c.hills) if (h.slot >= 0){ freeSlot('cone', h.slot); h.slot = -1; }
   c.hills = null;
 }
 /* finish line: checkered strip across the course and a banner on two tall posts */
@@ -763,18 +774,20 @@ function setWidth(w){
 }
 let backSlots = [];
 function spawnBack(){
-  backSlots.forEach(s => s >= 0 && freeSlot('cone', s));
-  backSlots = backHills.map(h => { const s = alloc('cone'); if (s >= 0){ KINDS.cone.mesh.setColorAt(s, _c.set(W().back)); _m.compose(_v.set(h.x, h.h/2, h.y), _q.identity(), _s.set(150, h.h, 150)); KINDS.cone.mesh.setMatrixAt(s, _m); } return s; });
+  for (let i = 0; i < backSlots.length; i++) if (backSlots[i] >= 0){ freeSlot('cone', backSlots[i]); backSlots[i] = -1; }
+  const bs = backSlots = [];
+  backHills.forEach((h, j) => { const s = bs[j] = alloc('cone', bs, j); if (s >= 0){ KINDS.cone.mesh.setColorAt(s, _c.set(W().back)); _m.compose(_v.set(h.x, h.h/2, h.y), _q.identity(), _s.set(150, h.h, 150)); KINDS.cone.mesh.setMatrixAt(s, _m); } });
   KINDS.cone.dirty = KINDS.cone.cdirty = true;
 }
 let liveLo = 0, liveHi = -1;
-function updateLive(){
+function updateLive(limit){
   const rc = Math.max(0, Math.floor(-rock.y/CH));
   const ahead = Math.ceil(scene.fog.far/CH) + 1;
   const r = rock.r, behind = 1 + Math.ceil((36 + r*3.3 + r*r*.012)*1.6/CH);   // keep the ground the camera can see behind the rock
-  const lo = Math.max(0, liveLo, rc - behind), hi = rc + ahead;
+  const lo = Math.max(0, liveLo, rc - behind); let hi = rc + ahead;
   for (let i = liveLo; i <= liveHi; i++) if (i < lo || i > hi){ if (chunks[i]) killChunk(chunks[i]); if (i < lo) chunks[i] = null; }   // the rock never goes back, so drop what is behind
-  for (let i = lo; i <= hi; i++) liveChunk(chunkAt(i));
+  let made = 0;
+  for (let i = lo; i <= hi; i++){ const c = chunkAt(i); if (!c.live){ if (limit && made >= limit){ hi = i - 1; break; } liveChunk(c); made++; } }
   liveLo = lo; liveHi = hi;
 }
 
@@ -995,7 +1008,7 @@ function newRun(){
   sling.visible = true; band.visible = true;
   objK = 1; objKSet = 0; updateLive(); updObjK(true); spawnBack();
   $('#hint').textContent = 'Drag down to pull back, sideways to aim, then let go'; $('#hint').style.opacity = 1;
-  $('#chips').style.opacity = 0; $('#status').textContent = 'Pull back the slingshot';
+  $('#chips').style.opacity = 0; setT('#status', 'Pull back the slingshot');
   hideSheets(); updateHud();
 }
 
@@ -1197,13 +1210,13 @@ function step(dt){
     if (rock.vy > 0) rock.vy = 0;               // never roll backwards
     if (-rock.vy < 15 && !(rock.z > 0)){ stopT += dt; if (stopT > .35) endRun(); } else stopT = 0;   // stopped going forward: run over
     if (comboT > 0){ comboT -= dt; if (comboT <= 0) combo = 0; }
-    updateLive(); updObjK();
+    updateLive(1); updObjK();
     updateHud();
   }
 
   // debris
   for (const p of debs){ p.t += dt; p.vy -= 400*dt; p.x += p.vx*dt; p.y = Math.max(p.g + p.s/2, p.y + p.vy*dt); p.z += p.vz*dt; if (p.y <= p.g + p.s/2){ p.vx *= .9; p.vz *= .9; p.vy = Math.abs(p.vy)*.3; } p.rx += dt*6; }
-  debs = debs.filter(p => { if (p.t < p.life) return true; debMesh.setMatrixAt(p.slot, ZERO); return false; });
+  { let j = 0; for (const p of debs){ if (p.t < p.life) debs[j++] = p; else debMesh.setMatrixAt(p.slot, ZERO); } debs.length = j; }
   for (const p of debs){ const k = 1 - Math.max(0, (p.t - p.life*.6)/(p.life*.4)); _e.set(p.rx, p.ry + p.rx, 0); _q.setFromEuler(_e); _m.compose(_v.set(p.x, p.y, p.z), _q, _s.setScalar(p.s*k)); debMesh.setMatrixAt(p.slot, _m); }
   debMesh.instanceMatrix.needsUpdate = true;
   shake = Math.max(0, shake - dt*25);
@@ -1295,7 +1308,7 @@ function endRun(cleared){
   $('#endSub').textContent = cleared ? `Finish bonus +${lastFinish.bonus.toLocaleString()} (+${Math.round(lastFinish.share*100)}% of the run). Level ${S.level} is ${levelLen(S.level).toLocaleString()} m long.` : `You made it ${pct}% of the way through level ${S.level}.` + (newDist ? ' Your farthest roll yet.' : '');
   if (bestBonus > 1) $('#endSub').textContent += ` Top bonus ×${Math.round(bestBonus*10)/10}.`;
   setTimeout(() => { if (phase === 'over') showSheet('#endSheet'); }, 600);
-  $('#status').textContent = 'Run over';
+  setT('#status', 'Run over');
 }
 
 /* ---------- tier-up showcase ----------
@@ -1470,19 +1483,24 @@ const fmtN = n => n < 1e5 ? Math.round(n).toLocaleString() : n < 999500 ? parseF
 const topBar = document.querySelector('.top');
 const placeChips = () => { $('#chips').style.top = (topBar.getBoundingClientRect().bottom + 6) + 'px'; };
 if (window.ResizeObserver) new ResizeObserver(placeChips).observe(topBar); addEventListener('resize', placeChips); placeChips();
+// the HUD only touches the page when a value actually changes (rewriting it every frame costs battery)
+const _el = {}, _hv = {};
+const el = q => _el[q] || (_el[q] = $(q));
+const setT = (q, v) => { if (_hv[q] !== v){ _hv[q] = v; el(q).textContent = v; } };
+const setP = (q, k, v) => { const key = q + k; if (_hv[key] !== v){ _hv[key] = v; if (k === 'hidden') el(q).hidden = v; else if (k === 'on') el(q).classList.toggle('on', v); else el(q).style[k] = v; } };
 function updateHud(){
-  $('#coins').textContent = fmtN(S.coins + (phase === 'roll' ? runCoins : 0));
-  $('#cSize').textContent = fmtM(rock.r*2/10);
-  $('#cDist').textContent = fmtDist(maxDist/10);
-  $('#cEarn').textContent = fmtN(runCoins);
-  const bonus = mult*comboMul(); $('#chipMult').hidden = bonus <= 1; $('#cMult').textContent = '×' + (Math.round(bonus*10)/10);
-  if (phase === 'roll') $('#status').textContent = `Level ${S.level} · ${ZONES[lastZone].name}`;
-  else if (phase === 'aim') $('#status').textContent = `Level ${S.level} · ${levelLen(S.level).toLocaleString()} m to the finish`;
+  setT('#coins', fmtN(S.coins + (phase === 'roll' ? runCoins : 0)));
+  setT('#cSize', fmtM(rock.r*2/10));
+  setT('#cDist', fmtDist(maxDist/10));
+  setT('#cEarn', fmtN(runCoins));
+  const bonus = mult*comboMul(); setP('#chipMult', 'hidden', bonus <= 1); setT('#cMult', '×' + (Math.round(bonus*10)/10));
+  if (phase === 'roll') setT('#status', `Level ${S.level} · ${ZONES[lastZone].name}`);
+  else if (phase === 'aim') setT('#status', `Level ${S.level} · ${levelLen(S.level).toLocaleString()} m to the finish`);
   const p = phase === 'over' ? 1 : Math.min(1, maxDist/(levelLen(S.level)*10));
-  if (phase !== 'over'){ $('#progFill').style.height = (p*100) + '%'; $('#progBest').style.bottom = ((S.lvBest || 0)*100) + '%'; $('#progBest').hidden = !S.lvBest; $('#progLv').textContent = S.level; }
+  if (phase !== 'over'){ setP('#progFill', 'height', (Math.round(p*1000)/10) + '%'); setP('#progBest', 'bottom', ((S.lvBest || 0)*100) + '%'); setP('#progBest', 'hidden', !S.lvBest); setT('#progLv', String(S.level)); }
   const kmh = phase === 'roll' ? toKmh(Math.hypot(rock.vx, rock.vy)) : 0;
-  $('#spdNum').textContent = kmh; $('#spdArc').style.strokeDashoffset = 188*(1 - Math.min(1, kmh/720));
-  $('#hud2').classList.toggle('on', phase === 'roll');
+  setT('#spdNum', String(kmh)); setP('#spdArc', 'strokeDashoffset', String(Math.round(188*(1 - Math.min(1, kmh/720)))));
+  setP('#hud2', 'on', phase === 'roll');
 }
 function showSheet(id){ hideSheets(); $(id).classList.add('show'); if (id === '#shopSheet') renderShop(); if (id === '#setSheet') renderSettings(); }
 function hideSheets(){ document.querySelectorAll('.sheet').forEach(s => s.classList.remove('show')); }
@@ -1539,7 +1557,7 @@ function renderShop(){
 }
 function renderSettings(){
   renderWorlds();
-  $('#sndSw').classList.toggle('on', S.sound); $('#shkSw').classList.toggle('on', S.shake); $('#shdSw').classList.toggle('on', S.shadows);
+  $('#sndSw').classList.toggle('on', S.sound); $('#shkSw').classList.toggle('on', S.shake); $('#shdSw').classList.toggle('on', S.shadows); $('#batSw').classList.toggle('on', !!S.saver);
   $('#verNow').textContent = 'Boulder Town ' + VERSION;
   $('#records').innerHTML = `Biggest rock: <b style="color:var(--text)">${fmtM(S.best.size)}</b><br>Farthest roll: <b style="color:var(--text)">${fmtDist(S.best.dist)}</b><br>Best run: <b style="color:var(--text)">${S.best.coins.toLocaleString()} coins</b> · Runs: ${S.runs}`;
 }
@@ -1553,6 +1571,7 @@ $('#shopClose').onclick = () => { hideSheets(); if (phase === 'over') newRun(); 
 $('#setClose').onclick = () => { hideSheets(); if (phase === 'over') newRun(); };
 $('#sndSw').onclick = () => { S.sound = !S.sound; save(); renderSettings(); };
 $('#shkSw').onclick = () => { S.shake = !S.shake; save(); renderSettings(); };
+$('#batSw').onclick = () => { S.saver = !S.saver; save(); applyPixels(); resize(); const n = S.saver ? 1024 : 2048; sun.shadow.mapSize.set(n, n); if (sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map = null; } renderSettings(); };
 $('#shdSw').onclick = () => { S.shadows = !S.shadows; save(); applyShadows(); renderSettings(); };
 $('#reset').onclick = () => { if (confirm('Clear all coins, upgrades and records? This cannot be undone.')){ const k = S.sound; S = JSON.parse(JSON.stringify(DEF)); S.sound = k; S.upB = {0:S.up}; ZONES = ZONES_GREEN; save(); applyRockLook(); applyGear(); renderSettings(); newRun(); toast('Progress cleared'); } };
 let tt; function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2000); }
@@ -1601,6 +1620,10 @@ setTimeout(() => checkUpdate(false), 2500);
 /* ---------- loop ---------- */
 let last = performance.now();
 function frame(t){
+  // never draw faster than needed: 60 a second (30 on Battery saver), and only 15 while a menu covers a still screen
+  const menu = !show && phase !== 'roll' && document.querySelector('.sheet.show');
+  const gap = 1000/(menu ? 15 : S.saver ? 30 : 60);
+  if (t - last < gap - 6){ requestAnimationFrame(frame); return; }
   const dt = Math.min(1/30, (t - last)/1000); last = t;
   step(dt); render(dt);
   requestAnimationFrame(frame);
