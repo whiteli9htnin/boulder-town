@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '2.9';
+const VERSION = '3.0';
 const REPO = 'whiteli9htnin/boulder-town';
 const $ = s => document.querySelector(s);
 
@@ -190,9 +190,12 @@ function gen(ci){
     scatter('bush', zi === 1 ? 6 : 3); scatter('tree', zi === 1 ? 4 : 2);
   }
   // bonus gates: drive through one for a multiplier, bigger rock or more speed
-  if (ci > 0 && R() < .3){
+  // at least one empty section between gates, and each one well to the side of the last, so they never line up and stack
+  if (ci > 0 && ci - gateLast.ci >= 2 && R() < .35){
     const kinds = zi === 0 ? ['x2','x2','grow','speed'] : zi === 1 ? ['x2','x2','grow','speed','x3'] : ['x2','x3','x3','grow','speed'];
-    const gw = 110 + zi*30, gy = c.road !== null ? c.road : ry(), gx = -WX + 200 + R()*(WX*2 - 400);
+    const gw = 110 + zi*30, gy = c.road !== null ? c.road : ry(), gx0 = () => -WX + 200 + R()*(WX*2 - 400);
+    let gx = gx0(); for (let tr = 0; tr < 8 && Math.abs(gx - gateLast.x) < WX*.7; tr++) gx = gx0();
+    gateLast = {ci, x:gx};
     const k1 = pick(R, kinds);
     if (R() < .3){
       let k2 = pick(R, kinds); if (k2 === k1) k2 = k1 === 'grow' ? 'x2' : 'grow';
@@ -213,6 +216,7 @@ function gen(ci){
   for (const g of c.objs) if (g.t === 'gate' && g.pair && !c.objs.includes(g.pair)) g.pair = null;
   return c;
 }
+let gateLast = {ci:-9, x:0};
 function chunkAt(ci){ while (chunks.length <= ci) chunks.push(gen(chunks.length)); return chunks[ci]; }
 
 /* =====================================================================
@@ -624,7 +628,7 @@ function buildOrbs(){
 const TRN = 28, trail = [], trailPts = [];
 for (let i = 0; i < TRN*2; i++){ const m = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({color:'#fff', transparent:true, depthWrite:false})); m.visible = false; scene.add(m); trail.push(m); }
 let trailN = 0, trailT = 0;
-function buildTrail(){ const t = gtier('steer'); trailN = [0, 10, 14, 18, 23, 28][t]; trail.forEach(m => { m.material.color.set(GCOL[t]); m.visible = false; }); trailPts.length = 0; }
+function buildTrail(){ const t = gtier('steer'); trailN = [0, 10, 14, 18, 23, 28][t]; trail.forEach(m => { m.material.color.set(GCOL[t]).lerp(_c.set('#ffffff'), .4); m.visible = false; }); trailPts.length = 0; }
 
 // Speed pads change color and get more arrows each tier
 function drawPad(){
@@ -681,7 +685,7 @@ const camPos = new THREE.Vector3(0, 40, 120), camLook = new THREE.Vector3(0, 10,
 function newRun(){
   for (const c of chunks) killChunk(c);
   setWidth(widthFor(S.level));
-  runSeed = (Math.random()*1e9)|0; chunks = []; pondCache.clear(); { const R = rng(runSeed); hs = [R()*6.28, R()*6.28, R()*6.28]; } liveLo = 0; liveHi = -1;
+  runSeed = (Math.random()*1e9)|0; chunks = []; gateLast = {ci:-9, x:0}; pondCache.clear(); { const R = rng(runSeed); hs = [R()*6.28, R()*6.28, R()*6.28]; } liveLo = 0; liveHi = -1;
   rock.x = 0; rock.y = 0; rock.vx = rock.vy = 0; finish.position.set(0, 0, -levelLen(S.level)*10); drape(finish.userData.strip.geometry, 0, -levelLen(S.level)*10, 1.5);
   rock.r = 10 + 2*L('start'); rock.area = Math.PI*rock.r*rock.r;
   rockMesh.quaternion.identity();
@@ -716,18 +720,21 @@ const crunch = r => { const t = performance.now(); if (t - lastCrunch < 35) retu
 
 /* ---------- input ---------- */
 const MAXPULL = 46;
+// the slingshot pulls back further as it is upgraded (up to about twice as far) and for bigger rocks
+const maxPull = () => (MAXPULL + Math.max(0, rock.r - 10)*.6)*(1 + .03*L('power'));
 let steerDrag = null;
 cv.addEventListener('pointerdown', e => {
   audio(); cv.setPointerCapture(e.pointerId);
+  if (show){ endShowcase(); return; }
   if (phase === 'aim') aim = {sx:e.clientX, sy:e.clientY, px:0, py:0};
   else if (phase === 'roll') steerDrag = {x:e.clientX};
 });
 cv.addEventListener('pointermove', e => {
   if (phase === 'aim' && aim){
-    const k = 0.32 * 600 / Math.min(innerWidth, innerHeight, 900) * 1.4;
+    const mp = maxPull(), k = 0.32 * 600 / Math.min(innerWidth, innerHeight, 900) * 1.4 * mp/MAXPULL;
     let px = (e.clientX - aim.sx)*k*.6, py = (e.clientY - aim.sy)*k;
     py = Math.max(py, 0); px = clamp(px, -py*1.1, py*1.1);
-    const m = Math.hypot(px, py); if (m > MAXPULL){ px *= MAXPULL/m; py *= MAXPULL/m; }
+    const m = Math.hypot(px, py); if (m > mp){ px *= mp/m; py *= mp/m; }
     aim.px = px; aim.py = py;
   } else if (phase === 'roll' && steerDrag){
     steer = clamp((e.clientX - steerDrag.x) / (Math.min(innerWidth, 500)*0.25), -1, 1);
@@ -735,7 +742,7 @@ cv.addEventListener('pointermove', e => {
 });
 function endPointer(){
   if (phase === 'aim' && aim){
-    const m = Math.hypot(aim.px, aim.py), pow = m/MAXPULL;
+    const m = Math.hypot(aim.px, aim.py), pow = m/maxPull();
     if (pow > .15){
       const v0 = Math.min(MAXSPD, 640*(1 + .14*L('power')))*pow;
       rock.vx = -aim.px/m*v0; rock.vy = -aim.py/m*v0;
@@ -935,6 +942,86 @@ function endRun(cleared){
   $('#status').textContent = 'Run over';
 }
 
+/* ---------- tier-up showcase ----------
+   When an upgrade reaches a new tier the shop steps aside, the camera flies to the thing that
+   changes, it shakes, then flashes into its new look with a ring and sparks. Tap to skip. */
+let show = null;
+const showRing = new THREE.Mesh(new THREE.TorusGeometry(1, .05, 8, 56), new THREE.MeshBasicMaterial({color:'#fff', transparent:true, depthWrite:false}));
+showRing.visible = false; showRing.rotation.x = Math.PI/2; scene.add(showRing);
+const showRing2 = showRing.clone(); showRing2.material = showRing.material.clone(); scene.add(showRing2);
+const showPad = new THREE.Mesh(new THREE.PlaneGeometry(36, 60).rotateX(-Math.PI/2), padMat); showPad.visible = false; scene.add(showPad);
+const coinA = new THREE.MeshStandardMaterial({roughness:.3, metalness:.2}), coinB = coinA.clone();
+const showCoin = new THREE.Group(); showCoin.visible = false; scene.add(showCoin);
+{ const a = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 2, 28), coinA), b = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 2.6, 28), coinB);
+  a.rotation.x = b.rotation.x = Math.PI/2; a.castShadow = true; showCoin.add(a, b); }
+const setShowCoin = t => { const cc = COINCOL[t]; coinA.color.set(cc[0]); coinB.color.set(cc[1]); coinB.emissive.set(cc[1]); coinB.emissiveIntensity = .25; };
+const SHOW_FLASH = 1, SHOW_END = 2.9;
+function startShowcase(k, title, msg, lookMsg){
+  if (phase !== 'aim') newRun();
+  hideSheets(); aim = null;
+  const t = gtier(k);
+  show = {k, t:0, done:false, title, msg, lookMsg, col:GCOL[t]};
+  const side = rock.r*1.6 + 45;
+  if (k === 'boost'){ showPad.position.set(side, 1.5, 10); showPad.scale.setScalar(1); showPad.visible = true; }
+  if (k === 'value'){ setShowCoin(Math.max(0, t - 1)); showCoin.position.set(side, 22, 10); showCoin.visible = true; }
+  $('#hint').textContent = 'Tap to skip'; $('#hint').style.opacity = 1;
+  toast(title);
+}
+function showTarget(rx, rz, r){
+  const k = show.k;
+  if (k === 'power'){ const sc = sling.scale.x; return {x:0, y:16*sc, z:sling.position.z, d:58*sc, ring:24*sc}; }
+  if (k === 'start') return {x:0, y:r*.4, z:0, d:r*2.6 + 110, ring:(PLAT[gtier('start')] || {r:40}).r*platK*Math.max(1, r/12)};
+  if (k === 'boost') return {x:showPad.position.x, y:4, z:showPad.position.z, d:85, ring:34};
+  if (k === 'value') return {x:showCoin.position.x, y:22, z:showCoin.position.z, d:62, ring:20};
+  if (k === 'steer') return {x:rx, y:r*.6, z:rz + r + 20, d:r*3 + 70, ring:r*1.4};
+  return {x:rx, y:r, z:rz, d:r*3.4 + 34, ring:r*1.5};
+}
+function showFlash(T){
+  show.done = true; show.flashT = show.t;
+  applyGear(); if (show.k === 'value') setShowCoin(gtier('value'));
+  const c = show.col;
+  [showRing, showRing2].forEach(m => { m.material.color.set(c); m.visible = true; m.position.set(T.x, T.k === 'power' ? 2 : T.y*.2 + 2, T.z); });
+  burst(T.x, T.z, T.y + 6, 26, [c, '#ffffff', c], 70 + T.ring*1.5, .9 + T.ring*.02);
+  tone(600, 1200, .25, .16, 'triangle'); setTimeout(() => tone(900, 1800, .3, .14, 'triangle'), 90); setTimeout(() => tone(1200, 2400, .45, .12, 'sine'), 180);
+  noise(.25, 3000, .12);
+  if (show.msg) toast(show.msg);
+  if (show.lookMsg){ const lm = show.lookMsg; setTimeout(() => toast(lm), 1500); }
+}
+function endShowcase(){
+  if (!show) return;
+  if (!show.done) showFlash(showTarget(rock.x, rock.y, rock.r));
+  const k = show.k; show = null;
+  showPad.visible = showCoin.visible = showRing.visible = showRing2.visible = false;
+  $('#hint').textContent = 'Drag down to pull back, sideways to aim, then let go';
+  showSheet('#shopSheet');
+  const row = $('#ups').querySelector(`[data-k="${k}"]`); if (row) row.closest('.row').classList.add('up');
+}
+// runs inside render while a showcase plays: moves the camera, shakes then pops the changing thing
+function showStep(dt, rx, rz, r){
+  show.t += dt;
+  const T = showTarget(rx, rz, r); T.k = show.k;
+  if (!show.done && show.t >= SHOW_FLASH) showFlash(T);
+  if (show.t >= SHOW_END){ endShowcase(); return; }
+  const a = .35 + show.t*.45;
+  _want.set(T.x + Math.sin(a)*T.d, T.y + T.d*.42, T.z + Math.cos(a)*T.d); _want.y = Math.max(_want.y, H(_want.x, _want.z) + 12);
+  _look.set(T.x, T.y, T.z);
+  // before the flash it trembles and swells; after, it pops and settles
+  const pre = show.done ? 0 : show.t/SHOW_FLASH, since = show.done ? show.t - show.flashT : 0;
+  const pop = show.done ? 1 + .32*Math.exp(-since*6)*Math.cos(since*14) : 1 + .07*pre + .035*pre*Math.sin(show.t*48);
+  const k = show.k;
+  if (k === 'power') sling.scale.multiplyScalar(pop);
+  else if (k === 'start') plat.scale.set(plat.scale.x*pop, 1, plat.scale.z*pop);
+  else if (k === 'boost') showPad.scale.setScalar(pop);
+  else if (k === 'value'){ showCoin.scale.setScalar(pop); showCoin.rotation.y += dt*(show.done ? 3 : 9); showCoin.position.y = 22 + Math.sin(show.t*3)*2; }
+  else rockMesh.scale.setScalar(r*pop);
+  if (show.done){
+    const e = Math.min(1, since/.8);
+    showRing.scale.setScalar(T.ring*(.4 + 2.2*e)); showRing.material.opacity = 1 - e;
+    const e2 = Math.min(1, Math.max(0, since - .15)/.9);
+    showRing2.scale.setScalar(T.ring*(.3 + 1.6*e2)); showRing2.material.opacity = .8*(1 - e2);
+  }
+}
+
 /* ---------- camera and render ---------- */
 const _look = new THREE.Vector3(), _want = new THREE.Vector3();
 function render(dt){
@@ -968,6 +1055,7 @@ function render(dt){
   // steering tracks: glowing dots left on the ground behind the boulder
   if (trailN){
     if (phase === 'roll'){ const q = trailPts[0]; if (!q || Math.hypot(rx - q[0], rz - q[1]) > Math.max(5, r*.45)){ trailPts.unshift([rx, rz, r]); if (trailPts.length > trailN) trailPts.length = trailN; } }
+    else if (show && show.k === 'steer'){ trailPts.length = 0; for (let i = 0; i < trailN; i++) trailPts.push([rx + Math.sin(i*.45 - show.t*4)*r*.8, rz + r + 12 + i*Math.max(6, r*.5), r]); }
     else trailPts.length = 0;
     for (let i = 0; i < TRN; i++){ const p = trailPts[i], on = !!p && i < trailN;
       for (let sd = 0; sd < 2; sd++){ const m = trail[i*2 + sd]; m.visible = on; if (!on) continue;
@@ -978,7 +1066,8 @@ function render(dt){
   heading = -Math.PI/2;   // camera always faces straight ahead
   const hx = Math.cos(heading), hz = Math.sin(heading);
   const tall = camera.aspect < 1 ? 1.6 : 1, dist = (36 + r*3.3 + r*r*.012)*(tall > 1 ? 1.5 : 1), h = (17 + r*2 + r*r*.006)*tall*(tall > 1 ? 1.25 : 1);   // pulls back faster as the boulder grows, so a big one shows more of the town
-  if (phase === 'aim'){ _want.set(rx*.3, 40 + r*1.7, 95 + r*2.3); _want.y += Math.max(0, H(_want.x, _want.z)); _look.set(rx*.2, 4 + r*.2, -110 - r); }
+  if (show && phase === 'aim'){ showStep(dt, rx, rz, r); }
+  else if (phase === 'aim'){ _want.set(rx*.3, 40 + r*1.7 + rz*.3, 95 + r*2.3 + rz*.9); _want.y += Math.max(0, H(_want.x, _want.z)); _look.set(rx*.2, 4 + r*.2, -110 - r); }
   else { const cx = rx - hx*dist, cz = rz - hz*dist; _want.set(cx, h + Math.max(gh, H(cx, cz), H((cx + rx)/2, (cz + rz)/2) + 4), cz); _look.set(rx + rock.vx*.15, r*.7 + gh, rz + hz*(40 + r*2.5)); }
   const f = 1 - Math.exp(-dt*(phase === 'aim' ? 6 : 4));
   camPos.lerp(_want, f); camLook.lerp(_look, 1 - Math.exp(-dt*6));
@@ -1051,11 +1140,13 @@ function renderShop(){
     if (S.coins < c || S.up[u.k] >= TOP) return;
     S.coins -= c; S.up[u.k]++; save(); renderShop(); updateHud();
     if (S.up[u.k] % MAXLV === 0){   // finished a tier
-      const nt = S.up[u.k]/MAXLV; toast(nt >= TIERS ? u.name + ' mastered' : u.name + ' reached Tier ' + TIER[nt].name);
-      tone(500, 1000, .2, .15, 'triangle'); setTimeout(() => tone(750, 1500, .25, .13, 'triangle'), 110); setTimeout(() => tone(1000, 2000, .3, .11, 'triangle'), 220);
-      const r = $('#ups').querySelector(`[data-k="${u.k}"]`).closest('.row'); r.classList.add('up');
-      const gm = GEAR_MSG[u.k][gtier(u.k)]; const lookChanged = applyRockLook(); applyGear(); if (gm) setTimeout(() => toast(gm), 1300);
-      if (lookChanged) setTimeout(() => toast(lookNow === 5 ? 'Your boulder turned to gold' : lookNow === 4 ? 'Your boulder turned molten' : `Your boulder grew ${LOOKS[lookNow].name.toLowerCase()} crystals`), 2700);
+      const nt = S.up[u.k]/MAXLV, rt = rockTier();
+      const title = nt >= TIERS ? u.name + ' mastered' : u.name + ' reached Tier ' + TIER[nt].name;
+      const lm = rt === lookNow ? null : rt === 5 ? 'Your boulder turned to gold' : rt === 4 ? 'Your boulder turned molten' : `Your boulder grew ${LOOKS[rt].name.toLowerCase()} crystals`;
+      tone(500, 1000, .2, .15, 'triangle');
+      const row = $('#ups').querySelector(`[data-k="${u.k}"]`).closest('.row'); row.classList.add('up');
+      if (u.k === 'start' && phase === 'aim'){ rock.r = 10 + 2*L('start'); rock.area = Math.PI*rock.r*rock.r; }
+      setTimeout(() => startShowcase(u.k, title, GEAR_MSG[u.k][gtier(u.k)], lm), 450);
     } else tone(500, 1000, .15, .12);
     if (u.k === 'start' && phase === 'aim'){ rock.r = 10 + 2*L('start'); rock.area = Math.PI*rock.r*rock.r; }
   });
