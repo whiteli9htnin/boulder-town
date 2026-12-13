@@ -148,7 +148,7 @@ button:disabled{opacity:.4;cursor:default}
   <div class="chip glass" id="chipMult" hidden><span>Bonus</span><b id="cMult" style="color:var(--acc)">×1</b></div>
 </div>
 <div id="hud2">
-  <div class="prog glass"><div class="pflag"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></div><div class="ptrack"><div class="pfill" id="progFill"></div><div class="pbest" id="progBest" hidden><span>Best</span></div></div><div class="plv">Lv <b id="progLv">1</b></div></div>
+  <div class="prog glass"><div class="pflag"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></div><div class="ptrack"><div class="pfill" id="progFill"></div><div class="pbest" id="progBest" hidden><span>Best</span></div></div><div class="plv"><span id="progLvL">Lv </span><b id="progLv">1</b></div></div>
   <div class="spd glass"><svg viewBox="0 0 80 80" width="80" height="80"><circle cx="40" cy="40" r="30" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="6" stroke-dasharray="188 400" stroke-linecap="round" transform="rotate(135 40 40)"/><circle id="spdArc" cx="40" cy="40" r="30" fill="none" stroke="var(--acc)" stroke-width="6" stroke-dasharray="188 400" stroke-dashoffset="188" stroke-linecap="round" transform="rotate(135 40 40)" style="transition:stroke-dashoffset .2s linear"/></svg><div class="snum"><b id="spdNum">0</b><span>km/h</span></div></div>
 </div>
 <div class="hint glass" id="hint">Drag down to pull back, sideways to aim, then let go</div>
@@ -168,7 +168,7 @@ button:disabled{opacity:.4;cursor:default}
 
 <div class="sheet" id="shopSheet"><div class="card glass">
   <div class="head"><h1>Upgrades</h1><div class="coins"><span id="shopCoins">0</span></div><button class="ib" id="shopClose" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-  <div class="mute" style="margin-bottom:12px">Spend coins from your runs to roll farther and grow bigger.</div>
+  <div class="mute" id="shopMsg" style="margin-bottom:12px">Spend coins from your runs to roll farther and grow bigger.</div>
   <div class="upd" id="worldShop" hidden><div class="grow"><b id="worldT"></b><div class="mute" id="worldM"></div></div><button class="primary" id="worldGo">Travel</button></div>
   <div id="ups"></div>
 </div></div>

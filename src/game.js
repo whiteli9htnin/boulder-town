@@ -1,17 +1,18 @@
 'use strict';
-const VERSION = '3.9';
+const VERSION = '4.0';
 const REPO = 'whiteli9htnin/boulder-town';
 const $ = s => document.querySelector(s);
 
 /* ---------- saved progress ---------- */
 const KEY = 'boulderTown';
-const DEF = {coins:0, up:{power:0,roll:0,start:0,gather:0,steer:0,boost:0,value:0}, best:{size:0,dist:0,coins:0,items:0}, sound:true, shake:true, shadows:true, runs:0, level:1, lvBest:0, saver:false, biome:0, lvs:{}, desertOpen:false, daily:null, seenHelp:false};
+const DEF = {coins:0, up:{power:0,roll:0,start:0,gather:0,steer:0,boost:0,value:0}, best:{size:0,dist:0,coins:0,items:0}, sound:true, shake:true, shadows:true, runs:0, level:1, lvBest:0, saver:false, biome:0, lvs:{}, desertOpen:false, daily:null, seenHelp:false, hi:{}, legend:false};
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}')); S.up = Object.assign({}, DEF.up, S.up); S.best = Object.assign({}, DEF.best, S.best); } catch(e){ S = JSON.parse(JSON.stringify(DEF)); }
 if (!S.upB){ S.upB = {0:S.up}; if (S.biome === 1){ S.up = Object.assign({}, DEF.up); S.upB[1] = S.up; } }   // older saves: what you had belongs to Green Valley
 else { for (const b in S.upB) S.upB[b] = Object.assign({}, DEF.up, S.upB[b]); S.up = S.upB[S.biome || 0] || (S.upB[S.biome || 0] = Object.assign({}, DEF.up)); }
 // each world has its own coins: older saves keep what they have in the world they are in, and other worlds start at 0
 if (!S.coinsB) S.coinsB = {};
+S.hi = Object.assign({}, S.hi); S.lvs = Object.assign({}, S.lvs);
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} };
 
 /* ---------- phones: iPhone Safari, home screen apps and Android ---------- */
@@ -81,14 +82,26 @@ const T = {
   mailbox:{r:5,v:2}, hydrant:{r:5,v:2}, bin:{r:6,v:2}, bush:{r:9,v:4}, fence:{r:10,v:5}, hay:{r:10,v:5}, bench:{r:9,v:4},
   cow:{r:12,v:9,walk:30}, tree:{r:15,v:10}, car:{r:18,v:16,drive:1}, shed:{r:24,v:22}, truck:{r:27,v:30,drive:1}, silo:{r:22,v:20},
   house:{r:46,v:65}, container:{r:21,v:40}, warehouse:{r:80,v:170}, crane:{r:62,v:320}, barn:{r:58,v:85}, shop:{r:64,v:110}, apartment:{r:95,v:220}, tower:{r:140,v:450},
-  pad:{r:22,v:0}, coin:{r:5,v:5}, gate:{r:0,v:0}, ramp:{r:36,v:0}
+  pad:{r:22,v:0}, coin:{r:5,v:5}, gate:{r:0,v:0}, ramp:{r:36,v:0},
+  // far zones (4 km and beyond)
+  ferris:{r:70,v:420}, tent:{r:34,v:60}, stall:{r:14,v:18}, pine:{r:14,v:12}, cabin:{r:40,v:75}, logs:{r:12,v:8}, deer:{r:9,v:9,walk:70},
+  turbine:{r:26,v:300}, solar:{r:22,v:28}, rocket:{r:44,v:650}, dish:{r:34,v:180}, hangar:{r:80,v:200},
+  watertower:{r:24,v:60}, wagon:{r:18,v:24}, tumbleweed:{r:6,v:3,walk:90}, trex:{r:70,v:500}, digtent:{r:26,v:40}, bones:{r:8,v:6},
+  suntower:{r:36,v:380}, pyramid:{r:120,v:900}, obelisk:{r:12,v:40}, legend:{r:110,v:20000}
 };
+// the end of the road: 20 km out, in every world
+const ENDD = 200000;
 const ZONES_GREEN = [
   {name:'Farmland', from:0,     ground:'#5f9a3c', ground2:'#4f8731'},
   {name:'Suburbs',  from:2000,  ground:'#55903c', ground2:'#467d33'},
   {name:'Town',     from:5500,  ground:'#8a8d84', ground2:'#7c7f76'},
   {name:'The City', from:10000, ground:'#6c7075', ground2:'#61656a'},
   {name:'The Harbor', from:20000, ground:'#80858b', ground2:'#767b81'},
+  {name:'The Fairgrounds', from:40000, ground:'#6f9a4a', ground2:'#638c40', gen:'fair', big:['ferris','tent','tent','stall','stall','stall']},
+  {name:'Pine Forest', from:70000, ground:'#4c7a3a', ground2:'#436e33', gen:'forest'},
+  {name:'The Wind Farm', from:110000, ground:'#7aa04a', ground2:'#6e9442', gen:'wind'},
+  {name:'The Space Center', from:160000, ground:'#8a8e92', ground2:'#7e8286', gen:'space', big:['hangar','dish','rocket','hangar','dish','rocket']},
+  {name:'The End of the Road', from:ENDD, ground:'#9ab070', ground2:'#8fa566', gen:'end'},
 ];
 const ZONES_DESERT = [
   {name:'The Dunes',      from:0,     ground:'#dcbb7e', ground2:'#d0ac6c'},
@@ -96,11 +109,16 @@ const ZONES_DESERT = [
   {name:'Canyon Town',    from:5500,  ground:'#c89f6e', ground2:'#bc9362'},
   {name:'Mesa City',      from:10000, ground:'#ad9880', ground2:'#a18d76'},
   {name:'The Oil Fields', from:20000, ground:'#93806a', ground2:'#887660'},
+  {name:'Ghost Town', from:40000, ground:'#c2a37a', ground2:'#b6976e', gen:'ghost', big:['shop','shop','watertower','house','wagon']},
+  {name:'The Dinosaur Dig', from:70000, ground:'#c99868', ground2:'#bd8c5e', gen:'dig'},
+  {name:'Solar Valley', from:110000, ground:'#d8c090', ground2:'#ccb484', gen:'solar'},
+  {name:'The Pyramids', from:160000, ground:'#e0c488', ground2:'#d4b87c', gen:'pyramid'},
+  {name:'The End of the Road', from:ENDD, ground:'#e6d0a0', ground2:'#dac494', gen:'end'},
 ];
 // colors of the sky and land around the course in each world
 const WORLDS = [
-  {name:'Green Valley', zones:ZONES_GREEN, amp:[46, 40, 30, 18, 10], sky:'#a9d3f0', hemiG:'#5a7a44', outer:'#3f6a30', start:'#56903a', hill:['#3d6b30', '#477a36'], back:'#3d6b30'},
-  {name:'The Desert', zones:ZONES_DESERT, amp:[64, 48, 34, 20, 12], sky:'#f0dcb4', hemiG:'#a88456', outer:'#c79c62', start:'#d6b37a', hill:['#c4884e', '#b57a44'], back:'#b97f4a'},
+  {name:'Green Valley', zones:ZONES_GREEN, amp:[46, 40, 30, 18, 10, 14, 40, 26, 8, 4], sky:'#a9d3f0', hemiG:'#5a7a44', outer:'#3f6a30', start:'#56903a', hill:['#3d6b30', '#477a36'], back:'#3d6b30'},
+  {name:'The Desert', zones:ZONES_DESERT, amp:[64, 48, 34, 20, 12, 18, 30, 14, 36, 4], sky:'#f0dcb4', hemiG:'#a88456', outer:'#c79c62', start:'#d6b37a', hill:['#c4884e', '#b57a44'], back:'#b97f4a'},
 ];
 let ZONES = ZONES_GREEN;
 const W = () => WORLDS[S.biome] || WORLDS[0];
@@ -199,9 +217,41 @@ function gen(ci){
     scatter('flower', 40, flower);
     scatter('person', 2 + R()*3|0, person); scatter('dog', R()*2|0);
     if (d > 1200 && R() < .5) scatter('house', 1, R => ({roof:pick(R, ROOFS), wall:pick(R, WALLS), a:0, side:1}));
+  } else if (ZONES[zi].gen && !ZONES[zi].big){
+    const g = ZONES[zi].gen, place = (t, n, gap, ex) => { for (let i = 0; i < n; i++){ const x = rx(), y = ry(); if (clearOf(c, x, y, T[t].r + gap)) add(c, t, x, y, Object.assign({a:R()*6.28}, ex ? ex(R) : {})); } };
+    const grid = (t, nx, ny, sx, sy) => { const x0 = rx(), y0 = ry(); for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++){ const x = x0 + i*sx, y = y0 + j*sy; if (y > top + 20 && y < bot - 20 && clearOf(c, x, y, T[t].r)) add(c, t, x, y, {a:0}); } };
+    if (g === 'forest'){
+      place('cabin', 1 + (R() < .5 ? 1 : 0), 30, R => ({a:R() < .5 ? 0 : Math.PI/2}));
+      scatter('pine', 50 + R()*20|0); scatter('logs', 3 + R()*3|0); scatter('deer', 3 + R()*4|0);
+      scatter('bush', 5); scatter('flower', 12, flower); scatter('person', 1 + R()*2|0, person);
+    } else if (g === 'wind'){
+      place('turbine', 3 + R()*3|0, 50);
+      for (let k = 0, n = 1 + R()*2|0; k < n; k++) grid('solar', 3, 2, 48, 34);
+      if (R() < .6){ const y = ry(), x1 = -WX + 60 + R()*600; fenceLine(x1, Math.min(x1 + 300 + R()*700, WX - 40), y); }
+      scatter('cow', 3 + R()*4|0); scatter('hay', 2 + R()*4|0); scatter('tree', 2); scatter('flower', 24, flower); scatter('person', 2, person);
+    } else if (g === 'solar'){
+      for (let k = 0, n = 2 + R()*3|0; k < n; k++) grid('solar', 4, 2, 48, 34);
+      if (R() < .5) place('suntower', 1, 60); place('turbine', R()*2|0, 50);
+      scatter('tumbleweed', 4 + R()*3|0); scatter('bush', 4); scatter('tree', 2); scatter('person', 2, person);
+    } else if (g === 'dig'){
+      if (R() < .65) place('trex', 1, 40, () => ({a:R() < .5 ? 0 : Math.PI}));
+      place('digtent', 1 + R()*3|0, 20); scatter('bones', 6 + R()*5|0); scatter('cone', 5);
+      scatter('person', 3 + R()*3|0, person); scatter('tumbleweed', 3); scatter('tree', 3); scatter('bush', 3);
+    } else if (g === 'pyramid'){
+      place('pyramid', R() < .7 ? 1 : 0, 40, () => ({a:Math.PI/4})); if (R() < .25) place('pyramid', 1, 40, () => ({a:Math.PI/4}));
+      place('obelisk', 2 + R()*3|0, 10, () => ({a:Math.PI/4}));
+      scatter('cow', 3 + R()*4|0); scatter('tree', 3); scatter('bush', 4); scatter('person', 2, person); scatter('tumbleweed', 2);
+    } else if (g === 'end'){
+      // the golden boulder on its pedestal, ringed with coins, then nothing but open ground
+      if (d < ENDD + CH){
+        const ly = top + CH/2; add(c, 'legend', 0, ly, {a:0});
+        for (let k = 0; k < 28; k++){ const a = k/28*Math.PI*2; add(c, 'coin', Math.cos(a)*200, ly + Math.sin(a)*200, {a:k*.4}); }
+      }
+      scatter('flower', 10, flower); scatter('bush', 2);
+    }
   } else {
     const ry0 = top + CH/2; c.road = ry0;
-    const big = zi === 1 ? ['house','house','house','shed'] : zi === 2 ? ['house','shop','shop','house','apartment'] : zi === 3 ? ['apartment','tower','shop','apartment','tower'] : ['warehouse','warehouse','crane','container'];
+    const big = ZONES[zi].big || (zi === 1 ? ['house','house','house','shed'] : zi === 2 ? ['house','shop','shop','house','apartment'] : zi === 3 ? ['apartment','tower','shop','apartment','tower'] : ['warehouse','warehouse','crane','container']);
     for (const side of [-1, 1]){
       let x = -WX + 40;
       while (x < WX - 40){
@@ -221,6 +271,10 @@ function gen(ci){
         x += w + 20 + R()*60;
       }
     }
+    const zg = ZONES[zi].gen;
+    if (zg === 'fair'){ scatter('person', 10 + R()*6|0, person); scatter('stall', 3); scatter('flower', 10, flower); }
+    if (zg === 'space'){ scatter('truck', 2, R => ({col:'#e8e8e8', a:R()*6})); scatter('cone', 6); }
+    if (zg === 'ghost'){ scatter('tumbleweed', 6 + R()*4|0); scatter('wagon', 1 + R()*2|0); scatter('bones', 2); }
     // harbor: stacked container yards fill the open ground
     if (zi === 4){
       const yards = 4 + (R()*4|0);
@@ -247,7 +301,8 @@ function gen(ci){
   }
   // bonus gates: drive through one for a multiplier, bigger rock or more speed
   // at least one empty section between gates, and each one well to the side of the last, so they never line up and stack
-  if (ci > 0 && ci - gateLast.ci >= 3 && R() < .4){
+  const endZ = ZONES[zi].gen === 'end';
+  if (ci > 0 && !endZ && ci - gateLast.ci >= 3 && R() < .4){
     const kinds = zi === 0 ? ['x2','x2','grow','speed'] : zi === 1 ? ['x2','x2','grow','speed','x3'] : ['x2','x3','x3','grow','speed'];
     const gw = GATEW, gy = c.road !== null ? c.road : ry(), gx0 = () => -WX + 200 + R()*(WX*2 - 400);
     let gx = gx0(); for (let tr = 0; tr < 8 && Math.abs(gx - gateLast.x) < WX*.7; tr++) gx = gx0();
@@ -260,15 +315,15 @@ function gen(ci){
     } else c.objs.push({t:'gate', x:gx, y:gy, r:0, w:gw, kind:k1, dead:false});
   }
   // trails of floating coins
-  const trails = ci === 0 ? 1 : (R() < .7 ? 1 : 0) + (R() < .3 ? 1 : 0);
+  const trails = endZ ? 0 : ci === 0 ? 1 : (R() < .7 ? 1 : 0) + (R() < .3 ? 1 : 0);
   for (let i = 0; i < trails; i++){
     const x0 = ci === 0 ? 0 : -WX + 150 + R()*(WX*2 - 300), y0 = ci === 0 ? -120 : bot - 40 - R()*200, wob = (R() - .5)*80, n = 8 + (R()*6|0);
     for (let j = 0; j < n; j++){ const x = x0 + Math.sin(j*.5)*wob, y = y0 - j*24; if (y < top + 10) break; if (clearOf(c, x, y, 8)) add(c, 'coin', x, y, {a:j*.4}); }
   }
-  const pads = ci === 0 ? 0 : 1 + (R() < .35 ? 1 : 0);
+  const pads = ci === 0 || endZ ? 0 : 1 + (R() < .35 ? 1 : 0);
   for (let i = 0; i < pads; i++){ const x = -WX*0.7 + R()*WX*1.4, y = ry(); c.objs.unshift({t:'pad', x, y, r:22, a:-Math.PI/2 + (R()-.5)*0.6, dead:false, cool:0}); }
   // jump ramps: hit one to fly, and land for a shockwave
-  const ramps = ci === 0 || ci % 2 ? 0 : (R() < .4 ? 1 : 0);
+  const ramps = ci === 0 || endZ || ci % 2 ? 0 : (R() < .4 ? 1 : 0);
   for (let i = 0; i < ramps; i++){
     const x = -WX*.75 + R()*WX*1.5, y = top + 120 + R()*(CH - 160);
     c.objs = c.objs.filter(o => o.t === 'coin' || o.t === 'gate' || o.t === 'pad' || o.t === 'ramp' || Math.abs(o.x - x) > RAMPW*1.3 + o.r || o.y > y + RAMPL*1.6 + o.r || o.y < y - RAMPL*1.2 - o.r);
@@ -361,10 +416,11 @@ const stdMat = opts => new THREE.MeshStandardMaterial(Object.assign({color:'#fff
 const KINDS = {
   box:  {geo:new THREE.BoxGeometry(1,1,1), cap:22000},
   cyl:  {geo:new THREE.CylinderGeometry(.5,.5,1,8), cap:4000},
-  cone: {geo:new THREE.ConeGeometry(.5,1,8), cap:2500},
+  cone: {geo:new THREE.ConeGeometry(.5,1,8), cap:5000},
   sph:  {geo:new THREE.IcosahedronGeometry(.5,1), cap:9000},
   blob: {geo:new THREE.IcosahedronGeometry(.5,0), cap:3000},
   roof: {geo:prism(), cap:1200},
+  pyr:  {geo:new THREE.ConeGeometry(.5,1,4), cap:400},
   bldg: {geo:new THREE.BoxGeometry(1,1,1), cap:600, mat:stdMat({map:windowTex(), flatShading:false})},
 };
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -423,8 +479,62 @@ const DP = {
     P('box',0,50,0,r*1.7,6,7,Y,.12), P('box',r*.82,42,0,8,20,8,Y), P('box',-r*.62,22,0,14,14,18,K), P('cyl',r*.86,20,0,1.4,36,1.4,'#222'),
     P('cyl',-r*.2,10,-22,14,20,14,'#7a7e84'), P('cyl',-r*.2,21,-22,14.6,1.4,14.6,'#a8323a')]; },
 };
+// spinning parts (ferris wheel, wind turbine blades): each one circles the hub, and 'turn' parts also rotate with it
+function spinSet(o){
+  const p = o.parts, [hx, hy] = o.hub, sa = o.sa || 0;
+  for (let i = 0; i < p.length; i++){ const b = o.spb[i]; if (!b) continue; const a = b.a + sa;
+    p[i][1] = hx + Math.cos(a)*b.d; p[i][2] = hy + Math.sin(a)*b.d + (b.dy || 0); p[i][8] = b.turn ? b.rz + sa : 0; }
+}
+function spinObj(o, dt){ o.sa = (o.sa || 0) + dt*o.spin; spinSet(o); placeObj(o); }
+function spinParts(o, hub, rate, fixed, moving){ o.hub = hub; o.spin = rate; o.spb = fixed.map(() => null).concat(moving.map(m => m[1])); const p = fixed.concat(moving.map(m => m[0])); o.parts = p; spinSet(o); return p; }
+const FAIR = ['#e0475a','#3f8fe0','#f2c46d','#5ec27a','#b07ae0','#ff9f5a'];
+function farParts(o){
+  const r = o.r, B = '#efe6d0';
+  switch (o.t){
+    case 'ferris': { const hy = 84, W = '#f2f4f7', fixed = [P('box',0,3,0,70,6,36,'#8a8e94')];
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) fixed.push(P('box',sx*19,hy/2,sz*11,4,hy + 4,4,W,-sx*.42));
+      fixed.push(P('sph',0,hy,0,10,10,30,'#3a3f46'));
+      const mv = [];
+      for (let i = 0; i < 12; i++){ const a = i/12*Math.PI*2; mv.push([P('box',0,0,0,33,3,14,'#e0475a'), {a, d:60, rz:Math.PI/2, turn:true}]); }
+      for (let i = 0; i < 6; i++){ const a = i/6*Math.PI; mv.push([P('box',0,0,0,122,2,2,W), {a, d:0, rz:0, turn:true}]); }
+      for (let i = 0; i < 8; i++){ const a = i/8*Math.PI*2; mv.push([P('box',0,0,0,11,9,11,FAIR[i % FAIR.length]), {a, d:62, dy:-8}]); }
+      return spinParts(o, [0, hy], .35, fixed, mv); }
+    case 'turbine': { const hy = 204, W = '#eef0f2', fixed = [P('cyl',0,hy/2,0,9,hy,9,W), P('box',0,hy + 2,2,11,10,24,'#e4e7ea'), P('sph',0,hy + 2,15,8,8,8,W)], mv = [];
+      for (let i = 0; i < 3; i++){ const a = i/3*Math.PI*2 + hv(o)*6; mv.push([P('box',0,0,17,92,7,2,W), {a, d:48, rz:0, turn:true}]); }
+      return spinParts(o, [0, hy + 2], 1.1 + hv(o)*.5, fixed, mv); }
+    case 'tent': return [P('cyl',0,12,0,64,24,64,'#e0475a'), P('cyl',0,19,0,65,5,65,'#f2f4f7'), P('cone',0,38,0,74,28,74,'#f2f4f7'), P('cone',0,56,0,12,10,12,'#e0475a'), P('box',5,63,0,9,4,.6,'#f2c46d')];
+    case 'stall': { const c = FAIR[hv(o)*FAIR.length|0]; return [P('box',0,6,0,24,12,14,'#f2f4f7'), P('box',0,20.5,0,27,1.6,17,c), P('box',-11,14,7,1.5,14,1.5,'#8a8e94'), P('box',11,14,7,1.5,14,1.5,'#8a8e94'), P('box',0,12.6,0,24.4,1.2,14.4,c)]; }
+    case 'pine': return [P('cyl',0,6,0,4,12,4,'#5a3a22'), P('cone',0,22,0,30,24,30,'#2a5a34'), P('cone',0,36,0,23,20,23,'#2f6a3a'), P('cone',0,48,0,15,16,15,'#3a7a44')];
+    case 'cabin': { const w = r*1.6, dp = r*1.2, L = '#6a4228'; return [P('box',0,14,0,w,28,dp,'#8a5a34'), P('box',0,6,0,w + 1,1.4,dp + 1,L), P('box',0,14,0,w + 1,1.4,dp + 1,L), P('box',0,22,0,w + 1,1.4,dp + 1,L),
+      P('roof',0,40,0,w + 8,24,dp + 8,'#4a3020'), P('box',w*.3,48,dp*.15,7,22,7,'#7a6a5a'), P('box',0,10,dp/2 + .3,10,18,.8,'#3a2414')]; }
+    case 'logs': return [P('cyl',0,3.5,-3.6,7,22,7,'#8a5a34',Math.PI/2), P('cyl',0,3.5,3.6,7,22,7,'#7a4e2e',Math.PI/2), P('cyl',0,9.5,0,7,22,7,'#946238',Math.PI/2)];
+    case 'deer': { const C = '#a8743e', D = '#6a4a2a'; return [P('box',0,11,0,16,7,6,C), P('box',7,16,0,3,9,3,C,-.4), P('box',10,20,0,6,4,4,C), P('box',-6,4.5,-2,1.6,9,1.6,D), P('box',6,4.5,-2,1.6,9,1.6,D), P('box',-6,4.5,2,1.6,9,1.6,D), P('box',6,4.5,2,1.6,9,1.6,D),
+      P('box',9,25,-2,1,6,1,'#e8dcc0',.3), P('box',9,25,2,1,6,1,'#e8dcc0',.3), P('sph',-8.5,12.5,0,3,3,3,'#f4f1ea')]; }
+    case 'solar': return [P('box',0,10,0,40,1.6,26,'#1e3a6a',.35), P('box',0,10.9,0,40.6,.3,1.2,'#9ab0d0',.35), P('box',-14,4,0,2,8,2,'#8a8e94'), P('box',14,8,0,2,14,2,'#8a8e94')];
+    case 'rocket': { const W = '#f2f4f7', Rd = '#e0475a', O = '#c8541e'; return [P('box',0,10,0,80,20,80,'#6a6e74'), P('cyl',0,120,0,30,200,30,W), P('cyl',0,170,0,30.6,8,30.6,Rd), P('cyl',0,70,0,30.6,8,30.6,'#3f6fb0'), P('cone',0,235,0,30,30,30,Rd),
+      P('box',17,38,0,8,40,2,Rd), P('box',-17,38,0,8,40,2,Rd), P('box',0,38,17,2,40,8,Rd), P('box',0,38,-17,2,40,8,Rd), P('box',-52,120,0,10,220,10,O), P('box',-36,180,0,30,4,4,O), P('box',-36,120,0,30,4,4,O)]; }
+    case 'dish': return [P('box',0,5,0,30,10,30,'#8a8e94'), P('cyl',0,25,0,8,30,8,'#cfd4da'), P('sph',0,50,0,66,14,66,'#eef0f2',.6), P('cyl',14,62,0,2,30,2,'#8a8e94',.6), P('sph',22,73,0,5,5,5,'#e0475a')];
+    case 'hangar': return partsFor(Object.assign({}, o, {t:'warehouse', wall:'#cfd4da'}), 1);
+    case 'watertower': { const L = '#6a4a2a'; return [P('box',-10,20,-10,3,40,3,L), P('box',10,20,-10,3,40,3,L), P('box',-10,20,10,3,40,3,L), P('box',10,20,10,3,40,3,L),
+      P('cyl',0,52,0,34,24,34,'#8a6038'), P('cyl',0,46,0,34.8,1.5,34.8,'#3a3a3a'), P('cone',0,70,0,38,12,38,'#6a4a30')]; }
+    case 'wagon': return [P('box',0,10,0,30,6,14,'#8a6038'), P('sph',0,17,0,28,18,15,'#efe6d0'), P('sph',-10,6,8,12,12,2,'#5a3a22'), P('sph',10,6,8,12,12,2,'#5a3a22'), P('sph',-10,6,-8,12,12,2,'#5a3a22'), P('sph',10,6,-8,12,12,2,'#5a3a22'), P('box',20,8,0,12,1.6,1.6,'#5a3a22')];
+    case 'tumbleweed': return [P('blob',0,6,0,12,11,12,'#a8844e'), P('blob',0,6,0,9,12,10,'#c09a5e')];
+    case 'trex': { const out = [P('box',0,3,0,124,6,42,'#a08060'), P('box',-8,25,-8,5,44,5,B), P('box',-8,25,8,5,44,5,B), P('box',0,52,0,64,6,6,B,.12),
+      P('box',-52,42,0,52,4,4,B,-.3), P('box',36,64,0,22,4,4,B,.7), P('box',50,74,0,24,11,10,B), P('box',53,66,0,20,3,8,B), P('box',22,46,-5,2,10,2,B,.5), P('box',22,46,5,2,10,2,B,.5)];
+      for (let i = 0; i < 5; i++) out.push(P('box',-14 + i*8,44 + i*1.2,0,2.5,15,18,B)); return out; }
+    case 'digtent': return [P('box',0,10,0,44,20,34,'#c8b48a'), P('roof',0,26,0,48,12,38,'#b8a478'), P('box',0,7,17.3,12,14,.6,'#5a4a30')];
+    case 'bones': return [P('box',0,1.5,0,14,2,2.5,B,.3), P('sph',-7,1,0,4,4,4,B), P('sph',7,3,0,4,4,4,B)];
+    case 'suntower': return [P('cyl',0,6,0,60,12,60,'#a89878'), P('cyl',0,115,0,26,220,26,'#e8dcc4'), P('box',0,232,0,36,24,36,'#fff4c0'), P('cyl',0,246,0,10,6,10,'#e8dcc4')];
+    case 'pyramid': return [P('pyr',0,80,0,240,160,240,'#d9b878'), P('pyr',0,152,0,30,20,30,'#f2c46d')];
+    case 'obelisk': return [P('box',0,4,0,22,8,22,'#c8a878'), P('box',0,52,0,12,90,12,'#e0c898'), P('pyr',0,102,0,17,12,17,'#f2c46d')];
+    case 'legend': return [P('box',0,4,0,230,8,230,'#d8d4cc'), P('box',0,30,0,180,48,180,'#e8e4dc'), P('box',0,30,91,96,26,2,'#8a6a2a'), P('sph',0,138,0,170,160,165,'#f2c46d'),
+      P('sph',-40,170,70,22,22,22,'#ff7a85'), P('sph',50,150,68,20,20,20,'#6ab7ff'), P('sph',10,215,30,22,22,22,'#5fd39a'), P('sph',-60,120,-50,20,20,20,'#c38bff')];
+  }
+  return null;
+}
 function partsFor(o, base){
   if (!base && S.biome === 1 && DP[o.t]) return DP[o.t](o);
+  const far = farParts(o); if (far) return far;
   const r = o.r;
   switch (o.t){
     case 'coin': { const cc = COINCOL[gtier('value')]; return [P('cyl',0,13,0,11,2,11,cc[0],Math.PI/2), P('cyl',0,13,0,7,2.4,7,cc[1],Math.PI/2)]; }
@@ -611,9 +721,13 @@ const finish = new THREE.Group(); scene.add(finish);
   const strip = new THREE.Mesh(new THREE.PlaneGeometry(2*WX, 40, 60, 1).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({map:t})); finish.add(strip); finish.userData.strip = strip;
   const b = document.createElement('canvas'); b.width = 1024; b.height = 96; const y = b.getContext('2d');
   for (let i = 0; i < 64; i++) for (let j = 0; j < 6; j++){ y.fillStyle = (i + j) % 2 ? '#1b1d22' : '#f2f4f7'; y.fillRect(i*16, j*16, 16, 16); }
-  y.fillStyle = 'rgba(242,196,109,.95)'; y.fillRect(352, 8, 320, 80);
-  y.fillStyle = '#2b1d02'; y.font = 'bold 60px Segoe UI, Roboto, sans-serif'; y.textAlign = 'center'; y.textBaseline = 'middle'; y.fillText('FINISH', 512, 50);
   const bt = new THREE.CanvasTexture(b); bt.encoding = THREE.sRGBEncoding;
+  finish.userData.draw = txt => { if (finish.userData.txt === txt) return; finish.userData.txt = txt;
+    for (let i = 0; i < 64; i++) for (let j = 0; j < 6; j++){ y.fillStyle = (i + j) % 2 ? '#1b1d22' : '#f2f4f7'; y.fillRect(i*16, j*16, 16, 16); }
+    y.font = 'bold 60px Segoe UI, Roboto, sans-serif'; const w = y.measureText(txt).width + 70;
+    y.fillStyle = 'rgba(242,196,109,.95)'; y.fillRect(512 - w/2, 8, w, 80);
+    y.fillStyle = '#2b1d02'; y.textAlign = 'center'; y.textBaseline = 'middle'; y.fillText(txt, 512, 50); bt.needsUpdate = true; };
+  finish.userData.draw('FINISH');
   const banner = new THREE.Mesh(new THREE.PlaneGeometry(2*WX - 80, 110), new THREE.MeshBasicMaterial({map:bt, side:THREE.DoubleSide})); banner.position.y = 300; finish.add(banner);
   const pm = stdMat({color:'#f2f4f7'});
   finish.userData.banner = banner; finish.userData.poles = [];
@@ -804,7 +918,8 @@ function buildOrbs(){
 const TRN = 28, trail = [], trailPts = [];
 for (let i = 0; i < TRN*2; i++){ const m = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({color:'#fff', transparent:true, depthWrite:false})); m.visible = false; scene.add(m); trail.push(m); }
 let trailN = 0, trailT = 0;
-function buildTrail(){ const t = gtier('steer'); trailN = [0, 10, 14, 18, 23, 28][t]; trail.forEach(m => { m.material.color.set(GCOL[t]).lerp(_c.set('#ffffff'), .4); m.visible = false; }); trailPts.length = 0; }
+// finding the end of the road earns a rainbow trail in every world
+function buildTrail(){ const t = gtier('steer'); trailN = S.legend ? TRN : [0, 10, 14, 18, 23, 28][t]; trail.forEach((m, i) => { if (S.legend) m.material.color.setHSL(((i >> 1)/TRN*1.5) % 1, .85, .62); else m.material.color.set(GCOL[t]).lerp(_c.set('#ffffff'), .4); m.visible = false; }); trailPts.length = 0; }
 
 // Speed pads change color and get more arrows each tier
 function drawPad(){
@@ -852,6 +967,9 @@ function burst(x, z, y0, n, cols, sp, size){
 
 /* ---------- game state ---------- */
 const rock = {x:0, y:0, vx:0, vy:0, r:10, area:0};
+// endless: once every upgrade in a world is mastered, levels give way to chasing a high score
+const endlessOf = b => UPS.every(u => ((b === S.biome ? S.up : S.upB[b]) || {})[u.k] >= TOP);
+let endl = false, endPass = false, edgeEnd = false;
 let inWater = false, phase = 'aim', shake = 0, stopT = 0, runCoins = 0, runItems = 0, maxDist = 0, lastZone = 0, runGates = 0;
 let mult = 1, combo = 0, comboT = 0, bestBonus = 1;
 const comboMul = () => 1 + Math.min(4, Math.floor(combo/8))*.5;
@@ -862,9 +980,10 @@ const mastered = () => UPS.every(u => (S.upB[0] || S.up)[u.k] >= TOP);
 function newRun(){
   applyWorld();
   for (const c of chunks) killChunk(c);
-  setWidth(widthFor(S.level));
+  endl = endlessOf(S.biome); endPass = edgeEnd = false;
+  setWidth(widthFor(endl ? 11 : S.level));
   runSeed = (Math.random()*1e9)|0; chunks = []; gateLast = {ci:-9, x:0}; pondCache.clear(); { const R = rng(runSeed); hs = [R()*6.28, R()*6.28, R()*6.28]; } liveLo = 0; liveHi = -1;
-  rock.x = 0; rock.y = 0; rock.vx = rock.vy = 0; rock.z = rock.vz = rock.peak = 0; rock.hill = false; rock.gh = null; rock.gv = 0; sw = null; swRing.visible = false; finish.position.set(0, 0, -levelLen(S.level)*10); drape(finish.userData.strip.geometry, 0, -levelLen(S.level)*10, 1.5);
+  rock.x = 0; rock.y = 0; rock.vx = rock.vy = 0; rock.z = rock.vz = rock.peak = 0; rock.hill = false; rock.gh = null; rock.gv = 0; sw = null; swRing.visible = false; const fz = endl ? ENDD : levelLen(S.level)*10; finish.userData.draw(endl ? 'THE END OF THE ROAD' : 'FINISH'); finish.position.set(0, 0, -fz); drape(finish.userData.strip.geometry, 0, -fz, 1.5);
   rock.r = 10 + 2*L('start'); rock.area = Math.PI*rock.r*rock.r;
   rockMesh.quaternion.identity();
   phase = 'aim'; stopT = 0; runCoins = 0; runItems = 0; maxDist = 0; lastZone = 0; aim = null; heading = -Math.PI/2;
@@ -969,7 +1088,8 @@ function step(dt){
         placeObj(o);
       }
       else if (o.t === 'coin' && o.slots){ o.a += dt*4; placeObj(o); }
-      else if (o.pj && o.slots && S.biome === 1 && Math.abs(o.y - rock.y) < 2400) pumpObj(o, dt);   // only the pumps you can see
+      else if (o.pj && o.slots && S.biome === 1 && Math.abs(o.y - rock.y) < 2400) pumpObj(o, dt);
+      else if (o.spin && o.slots && Math.abs(o.y - rock.y) < 2400) spinObj(o, dt);   // only the pumps you can see
       if (o.cool) o.cool = Math.max(0, o.cool - dt);
     }
   }
@@ -1027,7 +1147,7 @@ function step(dt){
           if (o.dead) continue;
           const dx = rock.x - o.x, dy = rock.y - o.y, d = Math.hypot(dx, dy);
           if (o.t === 'coin'){
-            if (d < rock.r + 10){ o.dead = true; despawnObj(o); const got = Math.round(2*mult*coinMul()); runCoins += got; popSum += got; tone(1200 + Math.random()*300, 1800, .12, .08, 'sine'); burst(o.x, o.y, 14, 4, ['#f2c46d','#ffe0a3'], 50, 2); }
+            if (d < rock.r + 10){ o.dead = true; despawnObj(o); if (o.t === 'legend') legendHit(o); const got = Math.round(2*mult*coinMul()); runCoins += got; popSum += got; tone(1200 + Math.random()*300, 1800, .12, .08, 'sine'); burst(o.x, o.y, 14, 4, ['#f2c46d','#ffe0a3'], 50, 2); }
             continue;
           }
           if (air && o.t !== 'gate') continue;   // flying over everything
@@ -1050,7 +1170,7 @@ function step(dt){
           const reach = rock.r + o.r*.85;
           if (d >= reach) continue;
           if (rock.r >= o.r*.92){
-            o.dead = true; despawnObj(o);
+            o.dead = true; despawnObj(o); if (o.t === 'legend') legendHit(o);
             const m = Math.PI*o.r*o.r, M = rock.r**3;
             rock.area += m*Math.min(.8, .14 + .03*L('gather'))/(1 + rock.r/200);   // growth tapers off as the rock gets huge
             rock.area = Math.min(rock.area, Math.PI*ROCKMAX*ROCKMAX); rock.r = Math.sqrt(rock.area/Math.PI);
@@ -1062,7 +1182,7 @@ function step(dt){
           } else {
             const nx = dx/(d || 1), ny = dy/(d || 1), vn = rock.vx*nx + rock.vy*ny;
             if (-vn > 150 && rock.r > o.r*.3){
-              o.dead = true; despawnObj(o);
+              o.dead = true; despawnObj(o); if (o.t === 'legend') legendHit(o);
               gain(Math.round(T[o.t].v*.6), o.x, o.y, o.r);
               rock.vx *= .7; rock.vy *= .7;
               burst(o.x, o.y, o.r*1.5, 40, COLS(o), 90 + o.r*2, Math.max(3, o.r*.14));
@@ -1090,7 +1210,9 @@ function step(dt){
       rock.gh = gNow;
     }
     const dist = Math.max(0, -rock.y); maxDist = Math.max(maxDist, dist);
-    if (maxDist >= levelLen(S.level)*10){ finishLevel(); return; }
+    if (!endl && maxDist >= levelLen(S.level)*10){ finishLevel(); return; }
+    if (endl && !endPass && maxDist >= ENDD){ endPass = true; popup('The end of the road', rock.x, rock.r*2.6 + 20, rock.y, true); tone(400, 800, .4, .14, 'triangle'); }
+    if (maxDist > ENDD + 3*CH){ edgeEnd = true; endRun(); return; }   // the edge of the world
     const zi = zoneAt(dist);
     if (zi > lastZone){ lastZone = zi; toast('Now entering ' + ZONES[zi].name); }
     if (rock.vy > 0) rock.vy = 0;               // never roll backwards
@@ -1133,9 +1255,9 @@ function shockwave(hp){
     for (const o of c.objs){
       if (o.dead || o.t === 'pad' || o.t === 'gate' || o.t === 'ramp') continue;
       const d = Math.hypot(rock.x - o.x, rock.y - o.y); if (d > R + o.r) continue;
-      if (o.t === 'coin'){ o.dead = true; despawnObj(o); const got = Math.round(2*mult*coinMul()); runCoins += got; popSum += got; continue; }
+      if (o.t === 'coin'){ o.dead = true; despawnObj(o); if (o.t === 'legend') legendHit(o); const got = Math.round(2*mult*coinMul()); runCoins += got; popSum += got; continue; }
       if (o.r > power*.92) continue;
-      o.dead = true; despawnObj(o); n++;
+      o.dead = true; despawnObj(o); if (o.t === 'legend') legendHit(o); n++;
       rock.area += Math.PI*o.r*o.r*Math.min(.8, .14 + .03*L('gather'))*.5/(1 + rock.r/200);
       gain(T[o.t].v, o.x, o.y, o.r);
       if (n < 40) burst(o.x, o.y, o.r, 3 + Math.min(10, o.r/4|0), COLS(o), 60 + o.r*3, Math.max(1.5, o.r*.2));
@@ -1171,6 +1293,14 @@ function useGate(o){
   tone(500, 1000, .18, .15, 'triangle'); setTimeout(() => tone(750, 1500, .2, .12, 'triangle'), 90);
   burst(o.x, o.y, 40, 30, [GATES[k].col, '#ffffff'], 120, 3);
 }
+function legendHit(o){
+  const first = !S.legend; S.legend = true; save(); buildTrail();
+  const got = Math.round(50000*coinMul()); runCoins += got;
+  popup('LEGEND!', rock.x, rock.r*3 + 40, rock.y, true); popup('+' + got.toLocaleString(), rock.x, rock.r*2.2 + 10, rock.y, true);
+  for (let i = 0; i < 4; i++) burst(o.x, o.y, 120, 40, ['#ff7a85','#c38bff','#6ab7ff','#5fd39a','#f2c46d'], 260, 5);
+  addShake(10); [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, f*2, .4, .14, 'triangle'), i*140));
+  setTimeout(() => toast(first ? 'You found the end of the road! Your boulder now leaves a rainbow trail.' : 'The golden boulder, flattened again!'), 600);
+}
 function addShake(n){ if (S.shake) shake = Math.min(10, shake + n); }
 
 let lastFinish = null;
@@ -1184,10 +1314,11 @@ function finishLevel(){
 }
 function endRun(cleared){
   phase = 'over';
-  if (!cleared) S.lvBest = Math.max(S.lvBest || 0, Math.min(1, maxDist/(levelLen(S.level)*10)));
+  if (!cleared && !endl) S.lvBest = Math.max(S.lvBest || 0, Math.min(1, maxDist/(levelLen(S.level)*10)));
   S.coins += runCoins; S.runs++;
   const size = rock.r*2/10, dist = maxDist/10;
-  const newSize = size > S.best.size, newDist = dist > S.best.dist;
+  const newSize = size > S.best.size, newDist = dist > S.best.dist, oldHi = S.hi[S.biome] || 0, newHi = endl && dist > oldHi;
+  if (endl) S.hi[S.biome] = Math.max(oldHi, dist);
   S.best.size = Math.max(S.best.size, size); S.best.dist = Math.max(S.best.dist, dist); S.best.coins = Math.max(S.best.coins, runCoins); S.best.items = Math.max(S.best.items || 0, runItems);
   save(); updateHud();
   $('#sSize b').textContent = fmtM(size); $('#sDist b').textContent = fmtDist(dist);
@@ -1196,6 +1327,10 @@ function endRun(cleared){
   const pct = Math.round(Math.min(1, maxDist/(levelLen(cleared || S.level)*10))*100);
   $('#endTitle').textContent = cleared ? `Level ${cleared} complete` : inWater ? 'Stuck in a pond' : newSize || newDist ? 'New record' : 'Rolled to a stop';
   $('#endSub').textContent = cleared ? `Finish bonus +${lastFinish.bonus.toLocaleString()} (+${Math.round(lastFinish.share*100)}% of the run). Level ${S.level} is ${levelLen(S.level).toLocaleString()} m long.` : `You made it ${pct}% of the way through level ${S.level}.` + (newDist ? ' Your farthest roll yet.' : '');
+  if (endl){
+    $('#endTitle').textContent = edgeEnd ? 'The end of the road' : newHi ? 'New high score' : inWater ? 'Stuck in a pond' : 'Rolled to a stop';
+    $('#endSub').textContent = (edgeEnd ? 'You rolled to the very edge of the world. ' : '') + `High score in ${W().name}: ${fmtDist(S.hi[S.biome])}.` + (newHi && oldHi ? ` Up from ${fmtDist(oldHi)}.` : '');
+  }
   if (bestBonus > 1) $('#endSub').textContent += ` Top bonus ×${Math.round(bestBonus*10)/10}.`;
   setTimeout(() => { if (phase === 'over') showSheet('#endSheet'); }, 600);
   setT('#status', 'Run over');
@@ -1384,10 +1519,12 @@ function updateHud(){
   setT('#cDist', fmtDist(maxDist/10));
   setT('#cEarn', fmtN(runCoins));
   const bonus = mult*comboMul(); setP('#chipMult', 'hidden', bonus <= 1); setT('#cMult', '×' + (Math.round(bonus*10)/10));
-  if (phase === 'roll'){ setT('#status', `Level ${S.level} · ${ZONES[lastZone].name}`); dprog('dist', maxDist/10); dprog('size', rock.r*2/10); dprog('coins', runCoins); }
-  else if (phase === 'aim') setT('#status', `Level ${S.level} · ${levelLen(S.level).toLocaleString()} m to the finish`);
-  const p = phase === 'over' ? 1 : Math.min(1, maxDist/(levelLen(S.level)*10));
-  if (phase !== 'over'){ setP('#progFill', 'height', (Math.round(p*1000)/10) + '%'); setP('#progBest', 'bottom', ((S.lvBest || 0)*100) + '%'); setP('#progBest', 'hidden', !S.lvBest); setT('#progLv', String(S.level)); }
+  if (phase === 'roll'){ setT('#status', `${endl ? 'Endless' : 'Level ' + S.level} · ${ZONES[lastZone].name}`); dprog('dist', maxDist/10); dprog('size', rock.r*2/10); dprog('coins', runCoins); }
+  else if (phase === 'aim') setT('#status', endl ? `Endless · high score ${fmtDist(S.hi[S.biome] || 0)}` : `Level ${S.level} · ${levelLen(S.level).toLocaleString()} m to the finish`);
+  // the side bar shows the way to the finish, or in endless mode the way to the end of the road
+  const goal = endl ? ENDD : levelLen(S.level)*10, mark = endl ? Math.min(1, (S.hi[S.biome] || 0)*10/ENDD) : (S.lvBest || 0);
+  const p = phase === 'over' ? 1 : Math.min(1, maxDist/goal);
+  if (phase !== 'over'){ setP('#progFill', 'height', (Math.round(p*1000)/10) + '%'); setP('#progBest', 'bottom', (Math.round(mark*1000)/10) + '%'); setP('#progBest', 'hidden', !mark); setT('#progLv', endl ? '∞' : String(S.level)); setP('#progLvL', 'hidden', endl); }
   const kmh = phase === 'roll' ? toKmh(Math.hypot(rock.vx, rock.vy)) : 0;
   setT('#spdNum', String(kmh)); setP('#spdArc', 'strokeDashoffset', String(Math.round(188*(1 - Math.min(1, kmh/720)))));
   setP('#hud2', 'on', phase === 'roll');
@@ -1411,7 +1548,8 @@ function renderWorlds(){
     $('#worldGo').textContent = other === 1 ? 'Travel' : 'Go back'; }
   $('#worlds').innerHTML = WORLDS.map((w, i) => {
     const here = i === S.biome, open = i === 0 || S.desertOpen, lv = here ? S.level : (S.lvs[i] || {level:1}).level;
-    return `<div class="row"><div class="grow"><b>${w.name}</b><div class="mute">${open ? 'Level ' + lv + (i === 1 ? ' · 3× coins' : '') : 'Master every upgrade to unlock'}</div></div>
+    const where = endlessOf(i) ? 'Endless · best ' + fmtDist(S.hi[i] || 0) : 'Level ' + lv;
+    return `<div class="row"><div class="grow"><b>${w.name}</b><div class="mute">${open ? where + (i === 1 ? ' · 3× coins' : '') : 'Master every upgrade to unlock'}</div></div>
       <button data-w="${i}" ${here || !open ? 'disabled' : ''}>${here ? 'Here' : open ? 'Travel' : 'Locked'}</button></div>`;
   }).join('');
   $('#worlds').querySelectorAll('button').forEach(b => b.onclick = () => travel(+b.dataset.w));
@@ -1419,6 +1557,7 @@ function renderWorlds(){
 function renderShop(){
   renderWorlds();
   $('#shopCoins').textContent = S.coins.toLocaleString();
+  $('#shopMsg').textContent = endlessOf(S.biome) ? 'Everything here is mastered. Levels are done: every run is now for a high score. How far can you go?' : 'Spend coins from your runs to roll farther and grow bigger.';
   $('#ups').innerHTML = UPS.map(u => {
     const n = S.up[u.k], max = n >= TOP, c = cost(u), t = tierOf(n), lv = max ? MAXLV : n - t*MAXLV, T0 = TIER[t];
     const nextVal = u.k === 'value' ? ` (now ${fmtX(coinMul())}${max ? '' : `, next ${fmtX((1 + .25*eff(n + 1))*biomeK())}`})` : '';
@@ -1432,7 +1571,9 @@ function renderShop(){
   $('#ups').querySelectorAll('button').forEach(b => b.onclick = () => {
     const u = UPS.find(x => x.k === b.dataset.k), c = cost(u);
     if (S.coins < c || S.up[u.k] >= TOP) return;
+    const wasEndless = endlessOf(S.biome);
     S.coins -= c; S.up[u.k]++; save(); renderShop(); updateHud();
+    if (!wasEndless && endlessOf(S.biome)) setTimeout(() => toast('Endless mode! No more levels: roll as far as you can for a high score.'), S.biome === 0 && !S.desertOpen ? 8500 : 4200);
     if (mastered() && !S.desertOpen){ S.desertOpen = true; save(); setTimeout(() => { toast('The Desert is open! Travel there from Upgrades.'); renderShop(); }, 4200); }
     if (S.up[u.k] % MAXLV === 0){   // finished a tier
       const nt = S.up[u.k]/MAXLV, rt = rockTier();
@@ -1451,7 +1592,7 @@ function renderSettings(){
   $('#sndSw').classList.toggle('on', S.sound); $('#shkSw').classList.toggle('on', S.shake); $('#shdSw').classList.toggle('on', S.shadows); $('#batSw').classList.toggle('on', !!S.saver);
   $('#verNow').textContent = 'Boulder Town ' + VERSION;
   $('#iosAdd').hidden = !(IOS && !STANDALONE && location.protocol.startsWith('http'));
-  $('#records').innerHTML = `Biggest rock: <b style="color:var(--text)">${fmtM(S.best.size)}</b><br>Farthest roll: <b style="color:var(--text)">${fmtDist(S.best.dist)}</b><br>Best run: <b style="color:var(--text)">${S.best.coins.toLocaleString()} coins</b> · Runs: ${S.runs}`;
+  $('#records').innerHTML = `Biggest rock: <b style="color:var(--text)">${fmtM(S.best.size)}</b><br>Farthest roll: <b style="color:var(--text)">${fmtDist(S.best.dist)}</b><br>Best run: <b style="color:var(--text)">${S.best.coins.toLocaleString()} coins</b> · Runs: ${S.runs}` + WORLDS.map((w, i) => S.hi[i] ? `<br>High score, ${w.name}: <b style="color:var(--text)">${fmtDist(S.hi[i])}</b>` : '').join('') + (S.legend ? '<br><b style="color:var(--acc)">Legend: you found the end of the road</b>' : '');
 }
 /* ---------- daily chest and challenges ----------
    A free chest once a day (bigger each day in a row, up to 7) and three challenges that change at midnight.
@@ -1535,7 +1676,7 @@ $('#sndSw').onclick = () => { S.sound = !S.sound; save(); renderSettings(); };
 $('#shkSw').onclick = () => { S.shake = !S.shake; save(); renderSettings(); };
 $('#batSw').onclick = () => { S.saver = !S.saver; save(); applyPixels(); resize(); const n = S.saver ? 1024 : 2048; sun.shadow.mapSize.set(n, n); if (sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map = null; } renderSettings(); };
 $('#shdSw').onclick = () => { S.shadows = !S.shadows; save(); applyShadows(); renderSettings(); };
-$('#reset').onclick = () => { if (confirm('Clear all coins, upgrades and records? This cannot be undone.')){ const k = S.sound; S = JSON.parse(JSON.stringify(DEF)); S.sound = k; S.upB = {0:S.up}; S.coinsB = {}; ZONES = ZONES_GREEN; save(); applyRockLook(); applyGear(); renderSettings(); newRun(); toast('Progress cleared'); } };
+$('#reset').onclick = () => { if (confirm('Clear all coins, upgrades and records? This cannot be undone.')){ const k = S.sound; S = JSON.parse(JSON.stringify(DEF)); S.sound = k; S.upB = {0:S.up}; S.coinsB = {}; S.hi = {}; S.lvs = {}; ZONES = ZONES_GREEN; save(); buildTrail(); applyRockLook(); applyGear(); renderSettings(); newRun(); toast('Progress cleared'); } };
 let tt; function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2000); }
 
 /* ---------- self-update from GitHub releases ---------- */
