@@ -84,6 +84,7 @@ button:disabled{opacity:.4;cursor:default}
 @keyframes tierUp{0%{transform:scale(1)}25%{transform:scale(1.04);box-shadow:0 0 40px var(--tc)}100%{transform:scale(1)}}
 @keyframes glow{from{opacity:.75}to{opacity:1;box-shadow:0 0 10px var(--tc)}}
 .row button{padding:9px 12px;min-width:84px;font-variant-numeric:tabular-nums}
+.row .sw{min-width:0;padding:0;width:54px;height:32px}
 .head{display:flex;align-items:center;gap:10px;margin-bottom:4px}
 .head h1{flex:1;font-size:22px;margin:0}
 .sw{width:54px;height:32px;border-radius:999px;background:rgba(255,255,255,.14);position:relative;cursor:pointer;transition:background .3s var(--ease);flex:none;border:none;padding:0}
@@ -167,7 +168,7 @@ button:disabled{opacity:.4;cursor:default}
 </script>
 <script>
 'use strict';
-const VERSION = '3.2';
+const VERSION = '3.3';
 const REPO = 'whiteli9htnin/boulder-town';
 const $ = s => document.querySelector(s);
 
@@ -359,9 +360,9 @@ function gen(ci){
   }
   // bonus gates: drive through one for a multiplier, bigger rock or more speed
   // at least one empty section between gates, and each one well to the side of the last, so they never line up and stack
-  if (ci > 0 && ci - gateLast.ci >= 2 && R() < .35){
+  if (ci > 0 && ci - gateLast.ci >= 3 && R() < .4){
     const kinds = zi === 0 ? ['x2','x2','grow','speed'] : zi === 1 ? ['x2','x2','grow','speed','x3'] : ['x2','x3','x3','grow','speed'];
-    const gw = 110 + zi*30, gy = c.road !== null ? c.road : ry(), gx0 = () => -WX + 200 + R()*(WX*2 - 400);
+    const gw = 150*gateK(), gy = c.road !== null ? c.road : ry(), gx0 = () => -WX + 200 + R()*(WX*2 - 400);
     let gx = gx0(); for (let tr = 0; tr < 8 && Math.abs(gx - gateLast.x) < WX*.7; tr++) gx = gx0();
     gateLast = {ci, x:gx};
     const k1 = pick(R, kinds);
@@ -385,6 +386,7 @@ function gen(ci){
   return c;
 }
 let gateLast = {ci:-9, x:0};
+const gateK = () => 1 + (WX - 1200)/2400;   // signs grow a little on wider courses, never with the rock
 function chunkAt(ci){ while (chunks.length <= ci) chunks.push(gen(chunks.length)); return chunks[ci]; }
 
 /* =====================================================================
@@ -569,7 +571,8 @@ function gateMat(kind){
 }
 const postMat = stdMat({color:'#f2f4f7'});
 function gateMesh(o){
-  const s = Math.max(1, rock.r/30), w = o.w*s, h = 46*s; o.ww = w;
+  // same size for every sign in a run (only wider courses get bigger signs), like the speed pads
+  const s = gateK(), w = o.w, h = 46*s; o.ww = w;
   const g = new THREE.Group(), col = stdMat({color:GATES[o.kind].col}); col.userData.own = true;
   for (const sx of [-1, 1]){ const p = new THREE.Mesh(new THREE.BoxGeometry(4*s, h + 6*s, 4*s), postMat); p.position.set(sx*w/2, (h + 6*s)/2, 0); p.castShadow = true; g.add(p); }
   const bar = new THREE.Mesh(new THREE.BoxGeometry(w + 6*s, 5*s, 5*s), col); bar.position.y = h + 6*s; bar.castShadow = true; g.add(bar);
@@ -1004,7 +1007,7 @@ function step(dt){
             continue;
           }
           if (o.t === 'gate'){
-            if (oy > o.y && rock.y <= o.y && Math.abs(rock.x - o.x) < (o.ww || o.w)/2 + rock.r*.4) useGate(o);
+            if (oy > o.y && rock.y <= o.y && Math.abs(rock.x - o.x) < (o.ww || o.w)/2 + rock.r*.6) useGate(o);
             continue;
           }
           if (o.t === 'pad'){
