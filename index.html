@@ -64,6 +64,22 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .pfill{position:absolute;left:0;right:0;bottom:0;border-radius:4px;background:linear-gradient(0deg,var(--acc),var(--acc2));box-shadow:0 0 10px rgba(242,196,109,.5);height:0}
 .pbest{position:absolute;left:-6px;right:-6px;height:2px;background:#fff;border-radius:1px}
 .pbest span{position:absolute;right:16px;top:-7px;font-size:9px;font-weight:650;letter-spacing:.05em;color:#fff;text-transform:uppercase;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.ppct{position:absolute;left:50%;transform:translate(-50%,50%);padding:2px 5px;border-radius:8px;background:var(--acc);color:#2b1d02;font-size:10px;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.2}
+#grow{position:fixed;left:0;top:0;width:64px;height:7px;border-radius:4px;background:rgba(6,7,10,.5);box-shadow:0 0 0 1px rgba(255,255,255,.25);overflow:hidden;z-index:3;opacity:0;pointer-events:none;transition:opacity .25s;will-change:transform}
+#grow.on{opacity:1}
+#growFill{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2));transform-origin:0 50%;transform:scaleX(0)}
+#quick{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));max-width:440px;margin:0 auto;display:flex;gap:8px;z-index:4;opacity:0;pointer-events:none;transition:opacity .25s var(--ease)}
+#quick.on{opacity:1}
+#quick.on button{pointer-events:auto}
+#quick button{flex:1;min-width:0;display:grid;gap:3px;padding:10px 6px;text-align:center;border-radius:18px;pointer-events:none}
+#quick b{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#quick span{font-size:11px;font-weight:500;color:var(--tc)}
+#quick i{font-style:normal;font-size:13px;font-variant-numeric:tabular-nums;color:var(--text)}
+#quick button:disabled{opacity:1}
+#quick button:disabled b,#quick button:disabled i{color:var(--mute)}
+#quick button.ok{border-color:color-mix(in srgb,var(--acc) 60%,transparent)}
+#quick button.ok i{color:var(--acc2)}
+.hint.on{bottom:calc(112px + env(safe-area-inset-bottom))}
 .plv{font-size:10px;color:var(--mute)}
 .plv b{color:var(--text);font-size:12px}
 .spd{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:calc(84px + env(safe-area-inset-bottom));width:88px;height:88px;border-radius:50%;z-index:4;display:grid;place-items:center}
@@ -148,9 +164,11 @@ button:disabled{opacity:.4;cursor:default}
   <div class="chip glass" id="chipMult" hidden><span>Bonus</span><b id="cMult" style="color:var(--acc)">×1</b></div>
 </div>
 <div id="hud2">
-  <div class="prog glass"><div class="pflag"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></div><div class="ptrack"><div class="pfill" id="progFill"></div><div class="pbest" id="progBest" hidden><span>Best</span></div></div><div class="plv"><span id="progLvL">Lv </span><b id="progLv">1</b></div></div>
+  <div class="prog glass"><div class="pflag"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></div><div class="ptrack"><div class="pfill" id="progFill"></div><div class="ppct" id="progPct">0%</div><div class="pbest" id="progBest" hidden><span>Best</span></div></div><div class="plv"><span id="progLvL">Lv </span><b id="progLv">1</b></div></div>
   <div class="spd glass"><svg viewBox="0 0 80 80" width="80" height="80"><circle cx="40" cy="40" r="30" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="6" stroke-dasharray="188 400" stroke-linecap="round" transform="rotate(135 40 40)"/><circle id="spdArc" cx="40" cy="40" r="30" fill="none" stroke="var(--acc)" stroke-width="6" stroke-dasharray="188 400" stroke-dashoffset="188" stroke-linecap="round" transform="rotate(135 40 40)" style="transition:stroke-dashoffset .2s linear"/></svg><div class="snum"><b id="spdNum">0</b><span>km/h</span></div></div>
 </div>
+<div id="grow"><i id="growFill"></i></div>
+<div id="quick"></div>
 <div class="hint glass" id="hint">Drag down to pull back, sideways to aim, then let go</div>
 
 <div class="sheet" id="endSheet"><div class="card glass">
@@ -207,8 +225,8 @@ button:disabled{opacity:.4;cursor:default}
   <div class="steps">
     <div class="row"><div class="grow"><b>Launch</b><div class="mute">Drag down anywhere to pull back the slingshot. Move sideways to aim, then let go.</div></div></div>
     <div class="row"><div class="grow"><b>Steer</b><div class="mute">While you roll, drag left or right.</div></div></div>
-    <div class="row"><div class="grow"><b>Grow</b><div class="mute">Roll over anything smaller than you to flatten it. You grow and earn coins. Bigger things push you back, so grow first. Hit them fast to break through.</div></div></div>
-    <div class="row"><div class="grow"><b>Bonuses</b><div class="mute">Signs boost your coins, size or speed. Gold pads speed you up. Ramps throw you in the air, and the higher you land from, the bigger the shockwave.</div></div></div>
+    <div class="row"><div class="grow"><b>Grow</b><div class="mute">Roll over anything smaller than you to flatten it. You grow and earn coins, and each time the bar above you fills you bulk up and surge forward. Bigger things push you back, so grow first. Hit them fast to break through.</div></div></div>
+    <div class="row"><div class="grow"><b>Bonuses</b><div class="mute">Signs boost your coins, size or speed. Gold pads speed you up. Ramps throw you in the air, and the higher you land from, the bigger the shockwave. Smashing pays double in caves.</div></div></div>
     <div class="row"><div class="grow"><b>Upgrade</b><div class="mute">Spend coins with the arrow button to launch harder and roll farther. Reach the flag to clear the level. Check the gift button every day for a free chest and challenges.</div></div></div>
   </div>
   <div class="btns"><button class="primary" id="helpGo">Let's roll</button></div>
@@ -225,7 +243,7 @@ button:disabled{opacity:.4;cursor:default}
 </script>
 <script>
 'use strict';
-const VERSION = '4.1';
+const VERSION = '4.2';
 const REPO = 'whiteli9htnin/boulder-town';
 const $ = s => document.querySelector(s);
 
@@ -313,7 +331,9 @@ const T = {
   ferris:{r:70,v:420}, tent:{r:34,v:60}, stall:{r:14,v:18}, pine:{r:14,v:12}, cabin:{r:40,v:75}, logs:{r:12,v:8}, deer:{r:9,v:9,walk:70},
   turbine:{r:26,v:300}, solar:{r:22,v:28}, rocket:{r:44,v:650}, dish:{r:34,v:180}, hangar:{r:80,v:200},
   watertower:{r:24,v:60}, wagon:{r:18,v:24}, tumbleweed:{r:6,v:3,walk:90}, trex:{r:70,v:500}, digtent:{r:26,v:40}, bones:{r:8,v:6},
-  suntower:{r:36,v:380}, pyramid:{r:120,v:900}, obelisk:{r:12,v:40}, legend:{r:110,v:20000}, warn:{r:0,v:0}
+  suntower:{r:36,v:380}, pyramid:{r:120,v:900}, obelisk:{r:12,v:40}, legend:{r:110,v:20000}, warn:{r:0,v:0},
+  // caves
+  glowcap:{r:10,v:14}, bigcap:{r:24,v:60}, lantern:{r:7,v:12}, spire:{r:16,v:26}, bigspire:{r:34,v:90}, orecart:{r:14,v:32}, goldrock:{r:18,v:60}, minebeam:{r:38,v:70}
 };
 // the end of the world: 20 km out, in every world
 const ENDD = 200000;
@@ -373,8 +393,20 @@ let chunks = [], runSeed = 1;
 const smooth = (a, b, v) => { const t = clamp((v - a)/(b - a), 0, 1); return t*t*(3 - 2*t); };
 let hs = [0, 0, 0];
 const pondCache = new Map();
+// Caves: a 240 m stretch under a rock roof, packed with things that pay double. One in every 16 sections,
+// never where the finish line stands or near the end of the world.
+const CAVEN = 4, caveCache = new Map();
+const CAVES = [{name:'Glowcap Cave', ground:'#4b4a42', ground2:'#424139', rock:'#5d594f', dark:'#1b2019'}, {name:'Lantern Mine', ground:'#6d4c33', ground2:'#62432c', rock:'#80583a', dark:'#2a1a10'}];
+function caveStart(b){
+  let v = caveCache.get(b); if (v !== undefined) return v;
+  v = b*16 + 7 + (rng(runSeed + b*977)()*5|0);
+  const fc = Math.floor((endl ? ENDD : levelLen(S.level)*10)/CH);
+  if ((fc >= v - 1 && fc <= v + CAVEN) || (v + CAVEN + 1)*CH > WARN) v = -1;
+  caveCache.set(b, v); return v;
+}
+function caveAt(ci){ if (ci < 7) return 0; const v = caveStart(Math.floor(ci/16)); return v > 0 && ci >= v && ci < v + CAVEN ? ci - v + 1 : 0; }   // 1..4 inside, 0 outside
 function pondsFor(ci){
-  if (ci < 1 || ci*CH >= ENDD - CH) return [];
+  if (ci < 1 || caveAt(ci) || ci*CH >= ENDD - CH) return [];
   let p = pondCache.get(ci); if (p) return p;
   const R = rng(runSeed*31 + ci*7717), top = -(ci+1)*CH, zi = zoneAt(ci*CH), road = zi > 0 ? top + CH/2 : null;
   p = [];
@@ -438,7 +470,15 @@ function gen(ci){
   const person = R => ({shirt:pick(R, SHIRTS), skin:pick(R, SKIN), pants:pick(R, PANTS)});
   const flower = R => ({col:pick(R, FLOWERS)});
 
-  if (ci === 0){
+  c.cave = caveAt(ci);
+  if (c.cave){
+    // half of everything sits nearer the middle, where the boulder usually is
+    const q = WX/1200, some = (t, n, ex) => { for (let i = 0; i < n*q; i++){ const x = i % 2 ? rx() : (R() - .5)*WX, y = ry(); if (clearOf(c, x, y, T[t].r)) add(c, t, x, y, Object.assign({a:R()*6.28}, ex ? ex(R) : {})); } };
+    const flat = () => ({a:0});
+    some('minebeam', S.biome ? 6 : 2, flat); some('bigspire', 4); some('goldrock', S.biome ? 9 : 5);
+    if (S.biome) some('lantern', 22); else { some('bigcap', 9); some('glowcap', 34); }
+    some('orecart', S.biome ? 10 : 5); some('spire', 14); some('person', 5, person);
+  } else if (ci === 0){
     fenceLine(-260, 260, -330);
     scatter('flower', 50, flower);
     scatter('cone', 8); scatter('chicken', 10); scatter('person', 6, person); scatter('bush', 8); scatter('hay', 4);
@@ -551,7 +591,7 @@ function gen(ci){
     } else c.objs.push({t:'gate', x:gx, y:gy, r:0, w:gw, kind:k1, dead:false});
   }
   // trails of floating coins
-  const trails = endZ ? 0 : ci === 0 ? 1 : (R() < .7 ? 1 : 0) + (R() < .3 ? 1 : 0);
+  const trails = endZ ? 0 : c.cave ? 4 : ci === 0 ? 1 : (R() < .7 ? 1 : 0) + (R() < .3 ? 1 : 0);
   for (let i = 0; i < trails; i++){
     const x0 = ci === 0 ? 0 : -WX + 150 + R()*(WX*2 - 300), y0 = ci === 0 ? -120 : bot - 40 - R()*200, wob = (R() - .5)*80, n = 8 + (R()*6|0);
     for (let j = 0; j < n; j++){ const x = x0 + Math.sin(j*.5)*wob, y = y0 - j*24; if (y < top + 10) break; if (clearOf(c, x, y, 8)) add(c, 'coin', x, y, {a:j*.4}); }
@@ -559,7 +599,7 @@ function gen(ci){
   const pads = ci === 0 || endZ ? 0 : 1 + (R() < .35 ? 1 : 0);
   for (let i = 0; i < pads; i++){ const x = -WX*0.7 + R()*WX*1.4, y = ry(); c.objs.unshift({t:'pad', x, y, r:22, a:-Math.PI/2 + (R()-.5)*0.6, dead:false, cool:0}); }
   // jump ramps: hit one to fly, and land for a shockwave
-  const ramps = ci === 0 || endZ || ci % 2 ? 0 : (R() < .4 ? 1 : 0);
+  const ramps = ci === 0 || endZ || c.cave || ci % 2 ? 0 : (R() < .4 ? 1 : 0);
   for (let i = 0; i < ramps; i++){
     const x = -WX*.75 + R()*WX*1.5, y = top + 120 + R()*(CH - 160);
     c.objs = c.objs.filter(o => o.t === 'coin' || o.t === 'gate' || o.t === 'pad' || o.t === 'ramp' || Math.abs(o.x - x) > RAMPW*1.3 + o.r || o.y > y + RAMPL*1.6 + o.r || o.y < y - RAMPL*1.2 - o.r);
@@ -657,6 +697,7 @@ const KINDS = {
   blob: {geo:new THREE.IcosahedronGeometry(.5,0), cap:3000},
   roof: {geo:prism(), cap:1200},
   pyr:  {geo:new THREE.ConeGeometry(.5,1,4), cap:400},
+  glow: {geo:new THREE.IcosahedronGeometry(.5,1), cap:1500, mat:new THREE.MeshBasicMaterial()},   // shines in the dark
   bldg: {geo:new THREE.BoxGeometry(1,1,1), cap:600, mat:stdMat({map:windowTex(), flatShading:false})},
 };
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -763,6 +804,14 @@ function farParts(o){
     case 'suntower': return [P('cyl',0,6,0,60,12,60,'#a89878'), P('cyl',0,115,0,26,220,26,'#e8dcc4'), P('box',0,232,0,36,24,36,'#fff4c0'), P('cyl',0,246,0,10,6,10,'#e8dcc4')];
     case 'pyramid': return [P('pyr',0,80,0,240,160,240,'#d9b878'), P('pyr',0,152,0,30,20,30,'#f2c46d')];
     case 'obelisk': return [P('box',0,4,0,22,8,22,'#c8a878'), P('box',0,52,0,12,90,12,'#e0c898'), P('pyr',0,102,0,17,12,17,'#f2c46d')];
+    case 'glowcap': { const g = ['#d2f56a','#ffc25a','#b4ef7c'][hv(o)*3|0]; return [P('cyl',0,6,0,3.4,12,3.4,'#d9cfb4'), P('glow',0,13,0,15,8,15,g), P('cyl',7,3.5,4,2.2,7,2.2,'#d9cfb4'), P('glow',7,7.5,4,8,5,8,g)]; }
+    case 'bigcap': { const g = hv(o) < .5 ? '#d2f56a' : '#ffc25a'; return [P('cyl',0,24,0,10,48,10,'#d9cfb4'), P('glow',0,52,0,52,22,52,g), P('cyl',0,44,0,34,3,34,'#a99a78'), P('sph',12,60,8,7,4,7,'#fff6d6'), P('sph',-10,61,-6,8,4,8,'#fff6d6'), P('sph',2,60,-14,6,4,6,'#fff6d6')]; }
+    case 'lantern': return [P('box',0,15,0,2.6,30,2.6,'#5a3a22'), P('box',4,29,0,10,2,2,'#5a3a22'), P('box',8,25.5,0,5,1.4,5,'#2c2a28'), P('glow',8,21.5,0,6.5,7.5,6.5,'#ffb648')];
+    case 'spire': { const c = CAVES[S.biome].rock; return [P('cone',0,17,0,24,34,24,c), P('cone',9,9,5,14,18,14,c), P('cone',-8,7,-6,13,14,13,c)]; }
+    case 'bigspire': { const c = CAVES[S.biome].rock; return [P('cone',0,50,0,48,100,48,c), P('cone',20,24,10,28,48,28,c), P('cone',-18,20,-12,30,40,30,c), P('cone',4,16,24,24,32,24,c)]; }
+    case 'orecart': return [P('box',0,10,0,24,11,15,'#5b5f66'), P('box',0,15.6,0,26,1.6,17,'#3c3f45'), P('blob',-5,17,0,11,8,11,'#f2c046'), P('blob',5,18,1,12,9,11,'#ffd873'), P('sph',-7,4,8,8,8,2,'#2c2e33'), P('sph',7,4,8,8,8,2,'#2c2e33'), P('sph',-7,4,-8,8,8,2,'#2c2e33'), P('sph',7,4,-8,8,8,2,'#2c2e33')];
+    case 'goldrock': { const c = CAVES[S.biome].rock; return [P('blob',0,12,0,34,28,32,c), P('blob',9,17,8,13,11,12,'#f2c046'), P('blob',-10,12,9,11,10,10,'#ffd873'), P('blob',2,24,-3,13,8,12,'#f2c046')]; }
+    case 'minebeam': return [P('box',-32,34,0,7,68,7,'#7a5230'), P('box',32,34,0,7,68,7,'#7a5230'), P('box',0,70,0,80,8,9,'#8a5e38'), P('box',-23,58,0,24,4,4,'#6a4628',.8), P('box',23,58,0,24,4,4,'#6a4628',-.8), P('glow',0,59,0,8,10,8,'#ffb648'), P('box',0,65,0,2,6,2,'#2c2a28')];
     case 'legend': return [P('box',0,4,0,230,8,230,'#d8d4cc'), P('box',0,30,0,180,48,180,'#e8e4dc'), P('box',0,30,91,96,26,2,'#8a6a2a'), P('sph',0,138,0,170,160,165,'#f2c46d'),
       P('sph',-40,170,70,22,22,22,'#ff7a85'), P('sph',50,150,68,20,20,20,'#6ab7ff'), P('sph',10,215,30,22,22,22,'#5fd39a'), P('sph',-60,120,-50,20,20,20,'#c38bff')];
   }
@@ -872,7 +921,7 @@ const SAND = new THREE.Color('#d9c48e');
 function drape(g, x0, z0, off){ const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, H(x0 + p.getX(i), z0 + p.getZ(i)) + off); p.needsUpdate = true; g.computeVertexNormals(); return g; }
 const groundMat = new THREE.MeshStandardMaterial({vertexColors:true, roughness:1});
 function groundMesh(c){
-  const g = groundGeo.clone(), pos = g.attributes.position, col = [], z = ZONES[c.zi], a = new THREE.Color(z.ground), b = new THREE.Color(z.ground2), R = rng(c.ci*31 + 7);
+  const g = groundGeo.clone(), pos = g.attributes.position, col = [], z = c.cave ? CAVES[S.biome] : ZONES[c.zi], a = new THREE.Color(z.ground), b = new THREE.Color(z.ground2), R = rng(c.ci*31 + 7);
   const zc = (c.top + c.bot)/2;
   for (let i = 0; i < pos.count; i++){ _c.copy(a).lerp(b, R()); const w = pondAt(pos.getX(i), zc + pos.getZ(i)); if (w && w.q < 1.5) _c.lerp(SAND, smooth(1.5, 1.05, w.q)*.85); col.push(_c.r, _c.g, _c.b); }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); drape(g, 0, zc, 0);
@@ -951,7 +1000,7 @@ for (const [y, hh, c] of [[-40, 26, '#7a5c40'], [-130, 40, '#4a3828'], [-260, 30
 function liveChunk(c){
   if (c.live) return; c.live = true;
   if (c.void){ c.meshes = []; c.hills = []; return; }
-  c.meshes = [groundMesh(c)];
+  c.meshes = [groundMesh(c)]; if (c.cave) c.meshes.push(caveMesh(c));
   if (c.road !== null){ const m = new THREE.Mesh(drape(new THREE.PlaneGeometry(2*WX, 100, 60, 2).rotateX(-Math.PI/2), 0, c.road, .6), roadMat); m.position.set(0, 0, c.road); m.receiveShadow = true; c.meshes.push(m); }
   for (const p of pondsFor(c.ci)){ const m = new THREE.Mesh(waterGeo, waterMat); m.scale.set(p.ax*.97, 1, p.az*.97); m.position.set(p.x, (p.hc ?? (p.hc = hillH(p.x, p.z))) - 3, p.z); c.meshes.push(m); }
   for (const o of c.objs){
@@ -968,6 +1017,46 @@ function liveChunk(c){
   for (const h of c.hills){ if (h.slot < 0) continue; KINDS.cone.mesh.setColorAt(h.slot, _c.set(W().hill[R() < .5 ? 0 : 1])); _m.compose(_v.set(h.x, h.h/2, h.y), _q.identity(), _s.set(h.w, h.h, h.w)); KINDS.cone.mesh.setMatrixAt(h.slot, _m); }
   KINDS.cone.dirty = KINDS.cone.cdirty = true;
   for (const m of c.meshes) scene.add(m);
+}
+// one section of cave roof: a lumpy ceiling, walls at the sides, and a cliff face over the way in and the way out
+// a dark curtain behind the first section keeps the mouth black from outside, and clears as you roll in
+const shadeMat = new THREE.MeshBasicMaterial({transparent:true, depthWrite:false, fog:false});
+const caveMat = stdMat({color:'#ffffff', side:THREE.DoubleSide});
+let caveY = 240;
+function caveMesh(c){
+  const g = new THREE.Group(), zc = (c.top + c.bot)/2, w = 2*WX + 700, R = rng(runSeed + c.ci*53);
+  caveMat.color.set(CAVES[S.biome].rock);
+  const cg = new THREE.PlaneGeometry(w, CH, Math.round(w/110), 6).rotateX(Math.PI/2), p = cg.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, Math.abs(p.getZ(i)) > CH/2 - 1 ? 0 : (R() - .5)*46);
+  cg.computeVertexNormals(); const roof = new THREE.Mesh(cg, caveMat); g.add(roof);
+  const sides = [];
+  for (const sx of [-1, 1]){ const m = new THREE.Mesh(new THREE.BoxGeometry(60, 1, CH), caveMat); m.position.set(sx*(WX + 60), 0, 0); g.add(m); sides.push(m); }
+  const face = [];
+  for (const [on, z] of [[c.cave === 1, CH/2], [c.cave === CAVEN, -CH/2]]) if (on){
+    const n = Math.round(w/90), f = new THREE.PlaneGeometry(w, 1, n, 5), q = f.attributes.position, bump = Array.from({length:n + 1}, () => R());
+    for (let i = 0; i < q.count; i++){ const u = q.getY(i) + .5, k = i % (n + 1); q.setZ(i, (z > 0 ? 1 : -1)*((R() - .3)*50 - u*90)); q.setY(i, u*(.65 + .5*bump[k]) - (u < .01 ? .05 + bump[k]*.09 : 0)); }
+    f.computeVertexNormals(); const m = new THREE.Mesh(f, caveMat); m.position.z = z; g.add(m); face.push(m);
+  }
+  if (c.cave === 1){ const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 1), shadeMat); m.position.z = -CH/2 + 40; m.renderOrder = 2; g.add(m); sides.push(m); }
+  g.userData.cave = {roof, sides, face}; g.position.set(0, 0, zc); return g;
+}
+// the roof always clears the camera and the boulder, however big it gets or high it jumps
+function placeCaves(dt){
+  const want = Math.max(240, camera.position.y + 95 + rock.r*.3, H(rock.x, rock.y) + (phase === 'roll' ? rock.z : 0) + rock.r*2 + 60);
+  caveY = want > caveY ? want : caveY + (want - caveY)*Math.min(1, dt*.6);
+  for (let i = liveLo; i <= liveHi; i++){ const c = chunks[i]; if (!c || !c.cave || !c.live) continue;
+    for (const m of c.meshes){ const u = m.userData.cave; if (!u) continue; u.roof.position.y = caveY; for (const x of u.sides){ x.scale.y = caveY + 40; x.position.y = caveY/2; } for (const x of u.face){ x.scale.y = caveY*.8 + 130; x.position.y = caveY; } } }
+}
+// 0 in daylight, 1 deep inside; fades over the first and last stretch
+let caveK = 0, inCave = false;
+const FOGC = new THREE.Color();
+function caveLight(z, dt){
+  let k = 0; const ci = Math.floor(-z/CH), n = z < 0 ? caveAt(ci) : 0;
+  if (n){ const d = -z - (ci - n + 1)*CH; k = smooth(0, 260, d)*smooth(CAVEN*CH, CAVEN*CH - 420, d); }
+  caveK += (k - caveK)*Math.min(1, dt*8); if (caveK < .002) caveK = 0;
+  shadeMat.color.set(CAVES[S.biome].dark); shadeMat.opacity = Math.max(0, 1 - caveK*1.15); shadeMat.visible = shadeMat.opacity > .01;
+  hemi.intensity = .75 - .27*caveK; sun.intensity = 1.05 - .72*caveK;
+  FOGC.copy(SKY).lerp(_c.set(CAVES[S.biome].dark), caveK); scene.background = FOGC; scene.fog.color.copy(FOGC);
 }
 function killChunk(c){
   if (!c || !c.live) return; c.live = false;
@@ -1231,6 +1320,45 @@ function burst(x, z, y0, n, cols, sp, size){
   debMesh.instanceColor.needsUpdate = true;
 }
 
+// Smashed things come apart into their own pieces, which are thrown ahead, bounce and tumble.
+const SHN = 170, shKind = {box:0, bldg:0, roof:0, cyl:0};   // everything else breaks into rounder lumps
+const shMesh = [new THREE.BoxGeometry(1,1,1), new THREE.IcosahedronGeometry(.55,0)].map(g => { const m = new THREE.InstancedMesh(g, stdMat(), SHN); m.frustumCulled = false; m.setColorAt(0, _c.set('#fff')); m.count = 0; scene.add(m); return m; });
+let shards = [];
+function shatter(o){
+  if (!o.parts || o.r < rock.r*.1 || o.r < 4) return;
+  const spd = Math.hypot(rock.vx, rock.vy), ca = Math.cos(o.a), sa = Math.sin(o.a), g0 = H(o.x, o.y), most = Math.min(o.r > rock.r*.4 ? 10 : 4, S.saver ? 4 : 10), lim = Math.max(7, rock.r*.95);
+  const ps = o.parts.slice().sort((a, b) => b[4]*b[5]*b[6] - a[4]*a[5]*a[6]).slice(0, most);
+  let made = 0;
+  for (const p of ps){
+    const d = [p[4], p[5], p[6]], ax = d[0] >= d[1] && d[0] >= d[2] ? 0 : d[1] >= d[2] ? 1 : 2, n = Math.min(3, Math.max(1, Math.round(d[ax]/Math.max(5, lim*.8))), most - made);
+    const cr = Math.cos(p[8] || 0), sr = Math.sin(p[8] || 0);
+    for (let i = 0; i < n; i++){
+      const off = n > 1 ? ((i + .5)/n - .5)*d[ax] : 0;
+      const lx = p[1] + (ax === 0 ? off*cr : ax === 1 ? -off*sr : 0), ly = p[2] + (ax === 0 ? off*sr : ax === 1 ? off*cr : 0), lz = p[3] + (ax === 2 ? off : 0);
+      const x = o.x + ca*lx - sa*lz, z = o.y + sa*lx + ca*lz, sx = x - rock.x, len = Math.abs(sx) + rock.r*.5;
+      const sc = d.map((v, j) => Math.min(lim, (j === ax ? v/n : v)*.92));
+      if (shards.length >= SHN) shards.shift();
+      shards.push({m:shKind[p[0]] === 0 ? 0 : 1, c:p[7], x, y:g0 + Math.max(2, ly), z, g:g0, h:Math.min(...sc)*.5, sc,
+        vx:(sx/len)*(50 + spd*.3)*(.6 + Math.random()*.8), vy:(70 + spd*.2 + rock.r*1.2)*(.5 + Math.random()*.8), vz:rock.vy*(.55 + Math.random()*.6),
+        rx:0, ry:-o.a, rz:p[8] || 0, wx:(Math.random() - .5)*13, wz:(Math.random() - .5)*13, t:0, life:1.1 + Math.random()*.7});
+      if (++made >= most) return;
+    }
+  }
+}
+function moveShards(dt){
+  if (!shards.length && !shMesh[0].count && !shMesh[1].count) return;
+  const G = 520*Math.sqrt(1 + rock.r/60), n = [0, 0]; let j = 0;
+  for (const p of shards){
+    p.t += dt; if (p.t >= p.life) continue; shards[j++] = p;
+    p.vy -= G*dt; p.x += p.vx*dt; p.y += p.vy*dt; p.z += p.vz*dt; p.rx += p.wx*dt; p.rz += p.wz*dt;
+    if (p.y < p.g + p.h){ p.g = H(p.x, p.z); p.y = p.g + p.h; if (p.vy < 0){ p.vy *= -.38; p.vx *= .72; p.vz *= .72; p.wx *= .6; p.wz *= .6; } }
+    const k = Math.min(1, (p.life - p.t)/.35), me = shMesh[p.m], i = n[p.m]++;
+    _e.set(p.rx, p.ry, p.rz); _q.setFromEuler(_e); _m.compose(_v.set(p.x, p.y, p.z), _q, _s.set(p.sc[0]*k, p.sc[1]*k, p.sc[2]*k)); me.setMatrixAt(i, _m); me.setColorAt(i, _c.set(p.c));
+  }
+  shards.length = j;
+  shMesh.forEach((m, i) => { m.count = n[i]; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; });
+}
+
 /* ---------- game state ---------- */
 const rock = {x:0, y:0, vx:0, vy:0, r:10, area:0};
 // endless: once every upgrade in a world is mastered, levels give way to chasing a high score
@@ -1248,7 +1376,7 @@ function newRun(){
   for (const c of chunks) killChunk(c);
   endl = endlessOf(S.biome); endPass = edgeEnd = false;
   setWidth(widthFor(endl ? 11 : S.level));
-  runSeed = (Math.random()*1e9)|0; chunks = []; gateLast = {ci:-9, x:0}; pondCache.clear(); { const R = rng(runSeed); hs = [R()*6.28, R()*6.28, R()*6.28]; } liveLo = 0; liveHi = -1;
+  runSeed = (Math.random()*1e9)|0; chunks = []; gateLast = {ci:-9, x:0}; pondCache.clear(); caveCache.clear(); inCave = false; caveY = 240; { const R = rng(runSeed); hs = [R()*6.28, R()*6.28, R()*6.28]; } liveLo = 0; liveHi = -1;
   rock.x = 0; rock.y = 0; rock.vx = rock.vy = 0; rock.z = rock.vz = rock.peak = 0; rock.hill = false; rock.gh = null; rock.gv = 0; rock.fall = false; rock.fallT = 0; sw = null; swRing.visible = false; const fz = endl ? ENDD : levelLen(S.level)*10; finish.userData.draw(endl ? 'THE END OF THE WORLD' : 'FINISH'); finish.position.set(0, 0, -fz); drape(finish.userData.strip.geometry, 0, -fz, 1.5);
   rock.r = 10 + 2*L('start'); rock.area = Math.PI*rock.r*rock.r;
   rockMesh.quaternion.identity();
@@ -1258,6 +1386,8 @@ function newRun(){
   objK = 1; objKSet = 0; updateLive(); updObjK(true); spawnBack();
   $('#hint').textContent = 'Drag down to pull back, sideways to aim, then let go'; $('#hint').style.opacity = 1;
   $('#chips').style.opacity = 0; setT('#status', 'Pull back the slingshot');
+  shards.length = 0; pickQuick();
+  if (Math.abs(camPos.z) > 2500){ camPos.set(0, 40, 120); camLook.set(0, 10, -100); }   // after a long roll, cut back to the start instead of flying there
   hideSheets(); updateHud();
 }
 
@@ -1319,7 +1449,7 @@ function endPointer(){
       rock.vx = -aim.px/m*v0; rock.vy = -aim.py/m*v0;
       rock.x = aim.px; rock.y = aim.py;
       heading = Math.atan2(rock.vy, rock.vx);
-      phase = 'roll'; band.visible = false; dots.forEach(d => d.visible = false);
+      phase = 'roll'; growLo = rock.r; growPulse = 0; dadd('launch', 1); band.visible = false; dots.forEach(d => d.visible = false);
       tone(220, 70, .35, .25, 'triangle'); noise(.15, 900, .2);
       $('#hint').textContent = 'Drag left or right to steer'; setTimeout(() => { if (phase === 'roll') $('#hint').style.opacity = 0; }, 2600);
       $('#chips').style.opacity = 1;
@@ -1417,7 +1547,7 @@ function step(dt){
           if (o.dead) continue;
           const dx = rock.x - o.x, dy = rock.y - o.y, d = Math.hypot(dx, dy);
           if (o.t === 'coin'){
-            if (d < rock.r + 10){ o.dead = true; despawnObj(o); if (o.t === 'legend') legendHit(o); const got = Math.round(2*mult*coinMul()); runCoins += got; popSum += got; tone(1200 + Math.random()*300, 1800, .12, .08, 'sine'); burst(o.x, o.y, 14, 4, ['#f2c46d','#ffe0a3'], 50, 2); }
+            if (d < rock.r + 10){ o.dead = true; despawnObj(o); const got = Math.round(2*mult*coinMul()); runCoins += got; popSum += got; tone(1200 + Math.random()*300, 1800, .12, .08, 'sine'); burst(o.x, o.y, 14, 4, ['#f2c46d','#ffe0a3'], 50, 2); }
             continue;
           }
           if (o.t === 'warn') continue;   // warning signs are only for looking at
@@ -1441,9 +1571,9 @@ function step(dt){
           const reach = rock.r + o.r*.85;
           if (d >= reach) continue;
           if (rock.r >= o.r*.92){
-            o.dead = true; despawnObj(o); if (o.t === 'legend') legendHit(o);
+            o.dead = true; despawnObj(o); smashed(o, true);
             const m = Math.PI*o.r*o.r, M = rock.r**3;
-            rock.area += m*Math.min(.8, .14 + .03*L('gather'))/(1 + rock.r/200);   // growth tapers off as the rock gets huge
+            rock.area += m*Math.min(.8, .14 + .03*L('gather'))/(1 + rock.r/200)*(inCave ? .3 : 1);   // growth tapers off as the rock gets huge
             rock.area = Math.min(rock.area, Math.PI*ROCKMAX*ROCKMAX); rock.r = Math.sqrt(rock.area/Math.PI);
             const k = M/(M + o.r**3*.3)*.996; rock.vx *= k; rock.vy *= k;   // everything flattened costs a little speed
             gain(T[o.t].v, o.x, o.y, o.r);
@@ -1453,7 +1583,7 @@ function step(dt){
           } else {
             const nx = dx/(d || 1), ny = dy/(d || 1), vn = rock.vx*nx + rock.vy*ny;
             if (-vn > 150 && rock.r > o.r*.3){
-              o.dead = true; despawnObj(o); if (o.t === 'legend') legendHit(o);
+              o.dead = true; despawnObj(o); smashed(o, true);
               gain(Math.round(T[o.t].v*.6), o.x, o.y, o.r);
               rock.vx *= .7; rock.vy *= .7;
               burst(o.x, o.y, o.r*1.5, 40, COLS(o), 90 + o.r*2, Math.max(3, o.r*.14));
@@ -1480,6 +1610,8 @@ function step(dt){
       }
       rock.gh = gNow;
     }
+    growCheck(dt);
+    { const was = inCave; inCave = !!caveAt(Math.floor(-rock.y/CH)) && rock.y < 0; if (inCave && !was){ toast(CAVES[S.biome].name + ': smashing pays double'); tone(180, 120, .8, .16, 'sine'); } }
     const dist = Math.max(0, -rock.y); maxDist = Math.max(maxDist, dist);
     if (!endl && maxDist >= levelLen(S.level)*10){ finishLevel(); return; }
     if (!endPass && maxDist >= ENDD){ endPass = true; popup('The end of the world', rock.x, rock.r*2.6 + 20, rock.y, true); tone(400, 800, .4, .14, 'triangle'); }
@@ -1502,9 +1634,27 @@ function step(dt){
   { let j = 0; for (const p of debs){ if (p.t < p.life) debs[j++] = p; else debMesh.setMatrixAt(p.slot, ZERO); } debs.length = j; }
   for (const p of debs){ const k = 1 - Math.max(0, (p.t - p.life*.6)/(p.life*.4)); _e.set(p.rx, p.ry + p.rx, 0); _q.setFromEuler(_e); _m.compose(_v.set(p.x, p.y, p.z), _q, _s.setScalar(p.s*k)); debMesh.setMatrixAt(p.slot, _m); }
   debMesh.instanceMatrix.needsUpdate = true;
+  moveShards(dt);
   shake = Math.max(0, shake - dt*25);
   PADTEX.offset.y -= dt*1.2;
   if (phase === 'roll') flushPops(dt); else popSum = 0;
+}
+// Growth meter: fill it by smashing things. Each time it fills the boulder bulks up and surges forward.
+const GSTEP = 1.25;
+let growLo = 10, growPulse = 0;
+function growCheck(dt){
+  growPulse = Math.max(0, growPulse - dt*2.2);
+  if (rock.fall || rock.r < growLo*GSTEP) return;
+  while (rock.r >= growLo*GSTEP) growLo *= GSTEP;
+  growPulse = 1; const f = -rock.vy; if (f > 0) rock.vy = -Math.max(f, Math.min(MAXSPD, f*1.04 + 35));
+  popup('Bulked up!', rock.x, rock.r*3 + 22, rock.y, true); burst(rock.x, rock.y, rock.r*1.4, 16, ['#ffe0a3', '#f2c46d', '#ffffff'], 90 + rock.r*2, 1.5 + rock.r*.07);
+  tone(330, 660, .16, .14, 'triangle'); setTimeout(() => tone(495, 990, .22, .13, 'triangle'), 80);
+}
+const growEl = $('#grow');
+function drawGrow(rx, y, rz, r){
+  const on = phase === 'roll' && !rock.fall && growLo*GSTEP < ROCKMAX; setP('#grow', 'on', on); if (!on) return;
+  const lo = growLo*growLo, hi = lo*GSTEP*GSTEP; setP('#growFill', 'transform', 'scaleX(' + Math.round(Math.max(0, Math.min(1, (r*r - lo)/(hi - lo)))*50)/50 + ')');
+  _v.set(rx, y, rz).project(camera); growEl.style.transform = `translate(${((_v.x*.5 + .5)*innerWidth).toFixed(1)}px,${((-_v.y*.5 + .5)*innerHeight).toFixed(1)}px) translate(-50%,-50%)`;
 }
 const HILLG = .4;
 function launch(o){
@@ -1530,10 +1680,10 @@ function shockwave(hp){
     for (const o of c.objs){
       if (o.dead || o.t === 'pad' || o.t === 'gate' || o.t === 'ramp' || o.t === 'warn') continue;
       const d = Math.hypot(rock.x - o.x, rock.y - o.y); if (d > R + o.r) continue;
-      if (o.t === 'coin'){ o.dead = true; despawnObj(o); if (o.t === 'legend') legendHit(o); const got = Math.round(2*mult*coinMul()); runCoins += got; popSum += got; continue; }
+      if (o.t === 'coin'){ o.dead = true; despawnObj(o); const got = Math.round(2*mult*coinMul()); runCoins += got; popSum += got; continue; }
       if (o.r > power*.92) continue;
-      o.dead = true; despawnObj(o); if (o.t === 'legend') legendHit(o); n++;
-      rock.area += Math.PI*o.r*o.r*Math.min(.8, .14 + .03*L('gather'))*.5/(1 + rock.r/200);
+      o.dead = true; despawnObj(o); smashed(o, n < 14); n++;
+      rock.area += Math.PI*o.r*o.r*Math.min(.8, .14 + .03*L('gather'))*.5/(1 + rock.r/200)*(inCave ? .3 : 1);
       gain(T[o.t].v, o.x, o.y, o.r);
       if (n < 40) burst(o.x, o.y, o.r, 3 + Math.min(10, o.r/4|0), COLS(o), 60 + o.r*3, Math.max(1.5, o.r*.2));
     }
@@ -1549,14 +1699,14 @@ function shockwave(hp){
 function gain(v, x, y, r){
   const before = comboMul(); combo++; comboT = 1.6;
   const cm = comboMul(); if (cm > before) popup('Combo ×' + cm, rock.x, rock.r*2.6 + 10, rock.y, true);
-  const got = Math.round(v*mult*cm*coinMul()); runCoins += got; runItems++;
+  const got = Math.round(v*mult*cm*coinMul()*(inCave ? 2 : 1)); runCoins += got; runItems++;   // caves pay double
   bestBonus = Math.max(bestBonus, mult*cm);
   dprog('items', runItems); dprog('combo', cm);
   popSum += got;
 }
 // coins from flattened things are added up and shown as one number every third of a second
 let popSum = 0, popT = 0;
-function flushPops(dt){ popT += dt; if (popT < .33) return; popT = 0; if (popSum >= 2){ popup('+' + popSum.toLocaleString(), rock.x + (Math.random() - .5)*rock.r, rock.r*2.2 + 8, rock.y, popSum >= 50); } popSum = 0; }
+function flushPops(dt){ popT += dt; if (popT < .33) return; popT = 0; if (popSum >= 2){ popup('+' + popSum.toLocaleString(), rock.x + (Math.random() < .5 ? -1 : 1)*(rock.r*1.5 + 6), rock.r*1.5 + 4, rock.y, popSum >= 50); } popSum = 0; }
 function useGate(o){
   for (const g of o.pair ? [o, o.pair] : [o]){ g.dead = true; if (g.mesh) g.mesh.visible = false; }
   const k = o.kind; let msg;
@@ -1567,6 +1717,13 @@ function useGate(o){
   popup(msg, rock.x, rock.r*2.6 + 14, rock.y, true);
   tone(500, 1000, .18, .15, 'triangle'); setTimeout(() => tone(750, 1500, .2, .12, 'triangle'), 90);
   burst(o.x, o.y, 40, 30, [GATES[k].col, '#ffffff'], 120, 3);
+}
+const GROUP = {person:'people', tree:'trees', pine:'trees', car:'cars', truck:'cars'};
+function smashed(o, pieces){
+  if (o.t === 'legend') legendHit(o);
+  if (pieces) shatter(o);
+  if (GROUP[o.t]) dadd(GROUP[o.t], 1);
+  if (inCave) dadd('cave', 1);
 }
 function legendHit(o){
   const first = !S.legend; S.legend = true; save(); buildTrail();
@@ -1590,7 +1747,7 @@ function finishLevel(){
 function endRun(cleared){
   phase = 'over';
   if (!cleared && !endl) S.lvBest = Math.max(S.lvBest || 0, Math.min(1, maxDist/(levelLen(S.level)*10)));
-  S.coins += runCoins; S.runs++;
+  S.coins += runCoins; S.runs++; dadd('total', maxDist/10);
   const size = rock.r*2/10, dist = maxDist/10;
   const newSize = size > S.best.size, newDist = dist > S.best.dist, oldHi = S.hi[S.biome] || 0, newHi = endl && dist > oldHi;
   if (endl) S.hi[S.biome] = Math.max(oldHi, dist);
@@ -1659,9 +1816,10 @@ function showFlash(T){
 function endShowcase(){
   if (!show) return;
   if (!show.done) showFlash(showTarget(rock.x, rock.y, rock.r));
-  const k = show.k; show = null;
+  const k = show.k, quick = show.quick; show = null;
   showPad.visible = showCoin.visible = showRing.visible = showRing2.visible = false;
   $('#hint').textContent = 'Drag down to pull back, sideways to aim, then let go';
+  if (quick) return pickQuick();
   showSheet('#shopSheet');
   const row = $('#ups').querySelector(`[data-k="${k}"]`); if (row) row.closest('.row').classList.add('up');
 }
@@ -1699,7 +1857,7 @@ function render(dt){
   if (phase === 'aim' && aim){ rx = aim.px; rz = aim.py; }
   const gh = phase === 'aim' ? 0 : H(rx, rz), wp = phase === 'roll' && inPond(rx, rz);
   if (lookNow >= 4){ const k = .5 + .5*Math.sin(performance.now()*.004); if (lookNow === 4) rockMesh.material.emissive.setRGB(.035 + .05*k, .006 + .008*k, 0); else gemMats.forEach(m => m.emissiveIntensity = .3 + .35*k); }
-  const rzz = phase === 'roll' ? rock.z : 0; rockMesh.position.set(rx, r + gh + rzz - (wp ? Math.min(r*.5, 14) : 0), rz); rockMesh.scale.setScalar(r);
+  const rzz = phase === 'roll' ? rock.z : 0; rockMesh.position.set(rx, r + gh + rzz - (wp ? Math.min(r*.5, 14) : 0), rz); rockMesh.scale.setScalar(r*(1 + .16*Math.sin(growPulse*Math.PI)));
 
   // slingshot bands and aim dots
   if (phase === 'aim'){
@@ -1754,11 +1912,12 @@ function render(dt){
   const sz = 220 + r*5;
   sun.position.set(rx + 160 + r*2, 320 + r*4, rz + 90 + r); sun.target.position.set(rx + hx*sz*.5, gh, rz + hz*sz*.5); sun.position.y += gh;
   const sc = sun.shadow.camera; if (sc.right !== sz){ sc.left = -sz; sc.right = sz; sc.top = sz; sc.bottom = -sz; sc.far = 1400 + r*10; sc.updateProjectionMatrix(); }
+  placeCaves(dt); caveLight(rz, dt);
   outer.position.z = Math.max(rz, -EDGE + 10000);   // the side ground stops at the edge too
 
   for (const k in KINDS){ const K = KINDS[k]; if (K.dirty){ K.mesh.instanceMatrix.needsUpdate = true; K.dirty = false; } if (K.cdirty){ K.mesh.instanceColor.needsUpdate = true; K.cdirty = false; } }
   renderer.render(scene, camera);
-  drawPops(dt);
+  drawPops(dt); drawGrow(rx, gh + rzz + r*2.35 + 5, rz, r);
 }
 
 /* floating "+coins" numbers */
@@ -1796,12 +1955,13 @@ function updateHud(){
   setT('#cDist', fmtDist(maxDist/10));
   setT('#cEarn', fmtN(runCoins));
   const bonus = mult*comboMul(); setP('#chipMult', 'hidden', bonus <= 1); setT('#cMult', '×' + (Math.round(bonus*10)/10));
-  if (phase === 'roll'){ setT('#status', `${endl ? 'Endless' : 'Level ' + S.level} · ${ZONES[lastZone].name}`); dprog('dist', maxDist/10); dprog('size', rock.r*2/10); dprog('coins', runCoins); }
-  else if (phase === 'aim') setT('#status', endl ? `Endless · high score ${fmtDist(S.hi[S.biome] || 0)}` : `Level ${S.level} · ${levelLen(S.level).toLocaleString()} m to the finish`);
+  if (phase === 'roll'){ setT('#status', inCave ? CAVES[S.biome].name : `${endl ? 'Endless' : 'Level ' + S.level} · ${ZONES[lastZone].name}`); dprog('dist', maxDist/10); dprog('size', rock.r*2/10); dprog('coins', runCoins); }
+  else if (phase === 'aim') setT('#status', endl ? `Endless · high score ${fmtDist(S.hi[S.biome] || 0)}` : `Level ${S.level} · ${fmtDist(levelLen(S.level))}`);
   // the side bar shows the way to the finish, or in endless mode the way to the end of the world
   const goal = endl ? ENDD : levelLen(S.level)*10, mark = endl ? Math.min(1, (S.hi[S.biome] || 0)*10/ENDD) : (S.lvBest || 0);
   const p = phase === 'over' ? 1 : Math.min(1, maxDist/goal);
-  if (phase !== 'over'){ setP('#progFill', 'height', (Math.round(p*1000)/10) + '%'); setP('#progBest', 'bottom', (Math.round(mark*1000)/10) + '%'); setP('#progBest', 'hidden', !mark); setT('#progLv', endl ? '∞' : String(S.level)); setP('#progLvL', 'hidden', endl); }
+  if (phase !== 'over'){ setP('#progFill', 'height', (Math.round(p*1000)/10) + '%'); setP('#progBest', 'bottom', (Math.round(mark*1000)/10) + '%'); setP('#progBest', 'hidden', !mark); setT('#progLv', endl ? '∞' : String(S.level)); setP('#progLvL', 'hidden', endl); setT('#progPct', Math.floor(p*100) + '%'); setP('#progPct', 'bottom', (Math.round(p*1000)/10) + '%'); }
+  setQuick(phase === 'aim' && !aim && !show && !endl);
   const kmh = phase === 'roll' ? toKmh(Math.hypot(rock.vx, rock.vy)) : 0;
   setT('#spdNum', String(kmh)); setP('#spdArc', 'strokeDashoffset', String(Math.round(188*(1 - Math.min(1, kmh/720)))));
   setP('#hud2', 'on', phase === 'roll');
@@ -1845,11 +2005,13 @@ function renderShop(){
       <div class="lv">${Array.from({length:MAXLV}, (_, k) => `<i class="${k < lv ? 'on' : ''}"></i>`).join('')}</div></div>
       <button data-k="${u.k}" class="${!max && S.coins >= c ? 'primary' : ''}" ${max || S.coins < c ? 'disabled' : ''}>${max ? 'Maxed' : c.toLocaleString()}</button></div>`;
   }).join('');
-  $('#ups').querySelectorAll('button').forEach(b => b.onclick = () => {
-    const u = UPS.find(x => x.k === b.dataset.k), c = cost(u);
-    if (S.coins < c || S.up[u.k] >= TOP) return;
+  $('#ups').querySelectorAll('button').forEach(b => b.onclick = () => buyUp(b.dataset.k, false));
+}
+function buyUp(key, quick){
+    const u = UPS.find(x => x.k === key), c = cost(u);
+    if (S.coins < c || S.up[u.k] >= TOP || show || buyWait) return;
     const wasEndless = endlessOf(S.biome);
-    S.coins -= c; S.up[u.k]++; save(); renderShop(); updateHud();
+    S.coins -= c; S.up[u.k]++; save(); renderShop(); renderQuick(); updateHud();
     if (!wasEndless && endlessOf(S.biome)) setTimeout(() => toast('Endless mode! No more levels: roll as far as you can for a high score.'), S.biome === 0 && !S.desertOpen ? 8500 : 4200);
     if (mastered() && !S.desertOpen){ S.desertOpen = true; save(); setTimeout(() => { toast('The Desert is open! Travel there from Upgrades.'); renderShop(); }, 4200); }
     if (S.up[u.k] % MAXLV === 0){   // finished a tier
@@ -1859,11 +2021,20 @@ function renderShop(){
       tone(500, 1000, .2, .15, 'triangle');
       const row = $('#ups').querySelector(`[data-k="${u.k}"]`).closest('.row'); row.classList.add('up');
       if (u.k === 'start' && phase === 'aim'){ rock.r = 10 + 2*L('start'); rock.area = Math.PI*rock.r*rock.r; }
-      setTimeout(() => startShowcase(u.k, title, GEAR_MSG[u.k][gtier(u.k)], lm), 450);
+      buyWait = true; setTimeout(() => { buyWait = false; if (phase === 'roll') return applyGear(); startShowcase(u.k, title, GEAR_MSG[u.k][gtier(u.k)], lm); if (show) show.quick = quick; }, 450);
     } else tone(500, 1000, .15, .12);
     if (u.k === 'start' && phase === 'aim'){ rock.r = 10 + 2*L('start'); rock.area = Math.PI*rock.r*rock.r; }
-  });
 }
+let buyWait = false;
+// the three cheapest upgrades, one tap away on the launch screen (the picks hold still until the next run, so a double tap never buys the wrong one)
+let quickKeys = [];
+function pickQuick(){ quickKeys = UPS.filter(u => S.up[u.k] < TOP).sort((a, b) => cost(a) - cost(b)).slice(0, 3).map(u => u.k); renderQuick(); }
+function renderQuick(){
+  $('#quick').innerHTML = quickKeys.map(k => { const u = UPS.find(x => x.k === k), n = S.up[k], max = n >= TOP, c = max ? 0 : cost(u), t = tierOf(n), T0 = TIER[t], ok = !max && S.coins >= c;
+    return `<button class="glass${ok ? ' ok' : ''}" data-k="${k}" style="--tc:${T0.col}" ${ok ? '' : 'disabled'}><b>${uname(u)}</b><span>Lv ${n}</span><i>${max ? 'Maxed' : fmtN(c)}</i></button>`; }).join('');
+  $('#quick').querySelectorAll('button').forEach(b => b.onclick = () => buyUp(b.dataset.k, true));
+}
+function setQuick(on){ on = on && quickKeys.length > 0; setP('#quick', 'on', on); setP('#hint', 'on', on); }
 function renderSettings(){
   renderWorlds();
   $('#sndSw').classList.toggle('on', S.sound); $('#shkSw').classList.toggle('on', S.shake); $('#shdSw').classList.toggle('on', S.shadows); $('#batSw').classList.toggle('on', !!S.saver);
@@ -1872,7 +2043,8 @@ function renderSettings(){
   $('#records').innerHTML = `Biggest rock: <b style="color:var(--text)">${fmtM(S.best.size)}</b><br>Farthest roll: <b style="color:var(--text)">${fmtDist(S.best.dist)}</b><br>Best run: <b style="color:var(--text)">${S.best.coins.toLocaleString()} coins</b> · Runs: ${S.runs}` + WORLDS.map((w, i) => S.hi[i] ? `<br>High score, ${w.name}: <b style="color:var(--text)">${fmtDist(S.hi[i])}</b>` : '').join('') + (S.legend ? '<br><b style="color:var(--acc)">Legend: you reached the end of the world</b>' : '');
 }
 /* ---------- daily chest and challenges ----------
-   A free chest once a day (bigger each day in a row, up to 7) and three challenges that change at midnight.
+   A free chest once a day (bigger each day in a row, up to 7) and five challenges that change at midnight:
+   three for a single run and two that add up all day.
    Targets and rewards follow your own records, so they stay a fair stretch as you get stronger. */
 const today = () => { const d = new Date(); return d.getFullYear()*10000 + (d.getMonth() + 1)*100 + d.getDate(); };
 const dayNo = k => Math.round(Date.UTC(k/10000|0, ((k/100|0)%100) - 1, k%100)/864e5);
@@ -1886,15 +2058,28 @@ const CH_T = {
   shock: {txt:n => `Flatten ${n} things with one landing`,            tgt:R => 4 + (R()*8|0)},
   gates: {txt:n => `Go through ${n} bonus signs in one run`,          tgt:() => S.best.dist > 1500 ? 3 : 2},
   combo: {txt:n => `Reach a ×${n} combo`,                             tgt:R => R() < .5 ? 2 : 2.5},
+  // these add up over every run of the day
+  people:{sum:1, txt:n => `Bowl over ${n} people today`,           tgt:() => dayT(.25, 20, 400)},
+  trees: {sum:1, txt:n => `Knock down ${n} trees today`,           tgt:() => dayT(.2, 20, 300)},
+  cars:  {sum:1, txt:n => `Crush ${n} cars and trucks today`,      tgt:() => dayT(.1, 8, 150)},
+  cave:  {sum:1, txt:n => `Smash ${n} things in caves today`,      tgt:() => dayT(.3, 30, 400)},
+  total: {sum:1, txt:n => `Roll ${fmtDist(n)} in total today`,      tgt:() => nice(Math.max(600, S.best.dist*3))},
+  launch:{sum:1, txt:n => `Launch ${n} times today`,                tgt:R => 8 + (R()*3|0)*2},
 };
-const fmtV = (k, v) => k === 'dist' ? fmtDist(v) : k === 'size' || k === 'jump' ? fmtM(v) : k === 'combo' ? '×' + v : k === 'coins' || k === 'items' ? fmtN(v) : String(v);
+const dayT = (k, lo, hi) => nice(Math.min(hi, Math.max(lo, (S.best.items || 80)*k)));
+const farEnough = k => (k !== 'gates' && k !== 'cave') || S.best.dist >= 800;
+function addTasks(ch, R, n, sum){
+  const pool = Object.keys(CH_T).filter(k => !!CH_T[k].sum === sum && farEnough(k));
+  while (n-- > 0){ const k = pool.splice(R()*pool.length|0, 1)[0]; ch.push({k, n:CH_T[k].tgt(R), p:0, done:false, got:false, rw:nice(rewardBase()*(.8 + R()*.4))}); }
+}
+const dadd = (k, n) => { const D = S.daily; if (D) for (const c of D.ch) if (c.k === k && !c.done) dprog(k, c.p + n); };
+const fmtV = (k, v) => k === 'dist' || k === 'total' ? fmtDist(v) : k === 'size' || k === 'jump' ? fmtM(v) : k === 'combo' ? '×' + v : k === 'coins' || k === 'items' ? fmtN(v) : String(v);
 const rewardBase = () => Math.max(120, S.best.coins*.3);
 const chestAmt = st => nice(Math.max(150, S.best.coins*.4)*(1 + .25*(Math.min(7, st) - 1)));
 function dailyEnsure(){
-  const d = today(); if (S.daily && S.daily.day === d) return;
+  const d = today(); if (S.daily && S.daily.day === d){ if (!S.daily.ch.some(c => CH_T[c.k].sum)){ addTasks(S.daily.ch, rng(d*7 + 14), 2, true); save(); } return; }
   const old = S.daily || {}, R = rng(d*7 + 13);
-  const pool = Object.keys(CH_T).filter(k => k !== 'gates' || S.best.dist >= 800), ch = [];
-  while (ch.length < 3){ const k = pool.splice(R()*pool.length|0, 1)[0]; ch.push({k, n:CH_T[k].tgt(R), p:0, done:false, got:false, rw:nice(rewardBase()*(.8 + R()*.4))}); }
+  const ch = []; addTasks(ch, R, 3, false); addTasks(ch, R, 2, true);
   S.daily = {day:d, ch, chestDay:old.chestDay || 0, streak:old.streak || 0};
   save(); updDot();
 }
@@ -1916,7 +2101,7 @@ function renderDaily(){
   $('#streak').innerHTML = Array.from({length:7}, (_, i) => `<i class="${i < Math.min(7, can ? st - 1 : D.streak) ? 'on' : ''}"></i>`).join('');
   $('#chestGo').disabled = !can; $('#chestGo').classList.toggle('primary', can); $('#chestGo').textContent = can ? 'Open' : 'Opened';
   $('#chs').innerHTML = D.ch.map((c, i) => `<div class="row ${c.got ? 'claimed' : c.done ? 'done' : ''}"><div class="grow"><b>${CH_T[c.k].txt(c.n)}</b>
-    <div class="mute">${c.got ? 'Claimed' : c.done ? 'Done!' : 'Best today: ' + fmtV(c.k, Math.round(c.p*10)/10)} · +${fmtN(c.rw)} coins</div>
+    <div class="mute">${c.got ? 'Claimed' : c.done ? 'Done!' : (CH_T[c.k].sum ? 'So far: ' : 'Best today: ') + fmtV(c.k, Math.round(c.p*10)/10)} · +${fmtN(c.rw)} coins</div>
     <div class="bar"><i style="width:${Math.min(100, c.p/c.n*100)}%"></i></div></div>
     <button data-i="${i}" class="${c.done && !c.got ? 'primary' : ''}" ${c.done && !c.got ? '' : 'disabled'}>${c.got ? 'Claimed' : 'Claim'}</button></div>`).join('');
   $('#chs').querySelectorAll('button').forEach(b => b.onclick = () => {

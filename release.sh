@@ -16,6 +16,6 @@ node -e "new Function(require('fs').readFileSync('src/game.js','utf8'))" || { ec
 node build.js
 bash android/build.sh | tail -1
 mkdir -p dist && cp index.html dist/boulder-town.html && cp BoulderTown.apk dist/BoulderTown.apk
-git add -A; git commit -qm "v$VER: $NOTES" || true
+git add -A; git commit -qm "v$VER: $NOTES" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>" || true
 git tag "v$VER"; git push -q origin HEAD --tags
 gh release create "v$VER" dist/boulder-town.html dist/BoulderTown.apk --title "v$VER - $NOTES" --notes "$NOTES"

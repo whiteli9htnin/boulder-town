@@ -64,6 +64,22 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .pfill{position:absolute;left:0;right:0;bottom:0;border-radius:4px;background:linear-gradient(0deg,var(--acc),var(--acc2));box-shadow:0 0 10px rgba(242,196,109,.5);height:0}
 .pbest{position:absolute;left:-6px;right:-6px;height:2px;background:#fff;border-radius:1px}
 .pbest span{position:absolute;right:16px;top:-7px;font-size:9px;font-weight:650;letter-spacing:.05em;color:#fff;text-transform:uppercase;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.ppct{position:absolute;left:50%;transform:translate(-50%,50%);padding:2px 5px;border-radius:8px;background:var(--acc);color:#2b1d02;font-size:10px;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.2}
+#grow{position:fixed;left:0;top:0;width:64px;height:7px;border-radius:4px;background:rgba(6,7,10,.5);box-shadow:0 0 0 1px rgba(255,255,255,.25);overflow:hidden;z-index:3;opacity:0;pointer-events:none;transition:opacity .25s;will-change:transform}
+#grow.on{opacity:1}
+#growFill{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2));transform-origin:0 50%;transform:scaleX(0)}
+#quick{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));max-width:440px;margin:0 auto;display:flex;gap:8px;z-index:4;opacity:0;pointer-events:none;transition:opacity .25s var(--ease)}
+#quick.on{opacity:1}
+#quick.on button{pointer-events:auto}
+#quick button{flex:1;min-width:0;display:grid;gap:3px;padding:10px 6px;text-align:center;border-radius:18px;pointer-events:none}
+#quick b{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#quick span{font-size:11px;font-weight:500;color:var(--tc)}
+#quick i{font-style:normal;font-size:13px;font-variant-numeric:tabular-nums;color:var(--text)}
+#quick button:disabled{opacity:1}
+#quick button:disabled b,#quick button:disabled i{color:var(--mute)}
+#quick button.ok{border-color:color-mix(in srgb,var(--acc) 60%,transparent)}
+#quick button.ok i{color:var(--acc2)}
+.hint.on{bottom:calc(112px + env(safe-area-inset-bottom))}
 .plv{font-size:10px;color:var(--mute)}
 .plv b{color:var(--text);font-size:12px}
 .spd{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:calc(84px + env(safe-area-inset-bottom));width:88px;height:88px;border-radius:50%;z-index:4;display:grid;place-items:center}
@@ -148,9 +164,11 @@ button:disabled{opacity:.4;cursor:default}
   <div class="chip glass" id="chipMult" hidden><span>Bonus</span><b id="cMult" style="color:var(--acc)">×1</b></div>
 </div>
 <div id="hud2">
-  <div class="prog glass"><div class="pflag"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></div><div class="ptrack"><div class="pfill" id="progFill"></div><div class="pbest" id="progBest" hidden><span>Best</span></div></div><div class="plv"><span id="progLvL">Lv </span><b id="progLv">1</b></div></div>
+  <div class="prog glass"><div class="pflag"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></div><div class="ptrack"><div class="pfill" id="progFill"></div><div class="ppct" id="progPct">0%</div><div class="pbest" id="progBest" hidden><span>Best</span></div></div><div class="plv"><span id="progLvL">Lv </span><b id="progLv">1</b></div></div>
   <div class="spd glass"><svg viewBox="0 0 80 80" width="80" height="80"><circle cx="40" cy="40" r="30" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="6" stroke-dasharray="188 400" stroke-linecap="round" transform="rotate(135 40 40)"/><circle id="spdArc" cx="40" cy="40" r="30" fill="none" stroke="var(--acc)" stroke-width="6" stroke-dasharray="188 400" stroke-dashoffset="188" stroke-linecap="round" transform="rotate(135 40 40)" style="transition:stroke-dashoffset .2s linear"/></svg><div class="snum"><b id="spdNum">0</b><span>km/h</span></div></div>
 </div>
+<div id="grow"><i id="growFill"></i></div>
+<div id="quick"></div>
 <div class="hint glass" id="hint">Drag down to pull back, sideways to aim, then let go</div>
 
 <div class="sheet" id="endSheet"><div class="card glass">
@@ -207,8 +225,8 @@ button:disabled{opacity:.4;cursor:default}
   <div class="steps">
     <div class="row"><div class="grow"><b>Launch</b><div class="mute">Drag down anywhere to pull back the slingshot. Move sideways to aim, then let go.</div></div></div>
     <div class="row"><div class="grow"><b>Steer</b><div class="mute">While you roll, drag left or right.</div></div></div>
-    <div class="row"><div class="grow"><b>Grow</b><div class="mute">Roll over anything smaller than you to flatten it. You grow and earn coins. Bigger things push you back, so grow first. Hit them fast to break through.</div></div></div>
-    <div class="row"><div class="grow"><b>Bonuses</b><div class="mute">Signs boost your coins, size or speed. Gold pads speed you up. Ramps throw you in the air, and the higher you land from, the bigger the shockwave.</div></div></div>
+    <div class="row"><div class="grow"><b>Grow</b><div class="mute">Roll over anything smaller than you to flatten it. You grow and earn coins, and each time the bar above you fills you bulk up and surge forward. Bigger things push you back, so grow first. Hit them fast to break through.</div></div></div>
+    <div class="row"><div class="grow"><b>Bonuses</b><div class="mute">Signs boost your coins, size or speed. Gold pads speed you up. Ramps throw you in the air, and the higher you land from, the bigger the shockwave. Smashing pays double in caves.</div></div></div>
     <div class="row"><div class="grow"><b>Upgrade</b><div class="mute">Spend coins with the arrow button to launch harder and roll farther. Reach the flag to clear the level. Check the gift button every day for a free chest and challenges.</div></div></div>
   </div>
   <div class="btns"><button class="primary" id="helpGo">Let's roll</button></div>
